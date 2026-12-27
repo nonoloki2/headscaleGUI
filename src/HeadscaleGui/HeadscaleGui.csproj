@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <!-- The source-link provider in .NET SDK 10.0 rejects this repository's SHA-256 Git object IDs. -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>

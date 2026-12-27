@@ -1,0 +1,71 @@
+@page "/settings/security"
+@inherits ConsolePage
+@inject PanelKeyRotation Rotation
+@inject PanelCredential Credential
+
+<PageTitle>Segurança · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Segurança</h1><p>Acompanhe a credencial que o painel usa para gerenciar o Headscale.</p></div>
+    <button class="button" @onclick="Refresh" disabled="@Busy">Atualizar</button>
+</div>
+<Feedback Error="@Error" Notice="@Notice" Busy="@Busy" />
+
+<section class="panel section">
+    <h2>Chave administrativa do painel</h2>
+    @if (status is { } current)
+    {
+        @if (current.Problem is { } problem)
+        {
+            <p class="message error" role="status">@problem Se a chave já venceu, gere outra pelo CLI no servidor Headscale.</p>
+        }
+        else if (current.HasAlert)
+        {
+            <p class="message warning" role="status">@(current.Expiration <= DateTimeOffset.UtcNow ? "A chave administrativa expirou." : "A chave administrativa está perto de expirar.")</p>
+        }
+        @if (warning is not null)
+        {
+            <p class="message warning" role="status">@warning</p>
+        }
+        <dl>
+            <dt>Identificador da chave</dt><dd class="mono">@(current.Prefix ?? "—")</dd>
+            <dt>Vencimento</dt><dd>@Date(current.Expiration)</dd>
+            <dt>Armazenamento</dt><dd>@(Api.Demo ? "Demonstração" : Credential.StoreName)</dd>
+        </dl>
+    }
+
+    @if (Api.Demo)
+    {
+        <p class="muted">O alerta usa uma chave fictícia. A renovação fica disponível quando o painel estiver conectado a um Headscale.</p>
+    }
+    else if (!Credential.CanPersist)
+    {
+        <p class="muted">Para renovar pelo painel, configure um arquivo de chave gravável pelo serviço ou o Infisical com permissão de edição.</p>
+    }
+    else
+    {
+        <p>Renove por mais 90 dias. Após validar e guardar a nova chave, o painel a ativa sem reiniciar o serviço e revoga a anterior. Use uma credencial exclusiva para este painel.</p>
+    }
+    <button class="button primary" @onclick="Rotate" disabled="@(Busy || Api.Demo || !Credential.CanPersist || status?.Prefix is null || status?.Expiration <= DateTimeOffset.UtcNow)">
+        @(Busy ? "Aguarde…" : "Renovar chave administrativa")
+    </button>
+</section>
+
+@code {
+    private PanelKeyStatus? status;
+    private string? warning;
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(async () => status = await Rotation.Status());
+
+    private async Task Rotate()
+    {
+        if (status?.Prefix is not { } prefix)
+            return;
+        warning = null;
+        await Run(async () =>
+        {
+            warning = await Rotation.Rotate(prefix);
+            status = await Rotation.Status();
+            Rotation.NotifyChanged();
+        }, "Chave administrativa do painel renovada por 90 dias.");
+    }
+}

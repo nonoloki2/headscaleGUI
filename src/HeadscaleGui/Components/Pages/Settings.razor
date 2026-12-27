@@ -1,0 +1,20 @@
+@page "/settings/general"
+@inherits ConsolePage
+<PageTitle>Configurações gerais · Headscale</PageTitle>
+<div class="page-heading"><div><h1>Configurações gerais</h1><p>Consulte a conexão entre o painel e o Headscale.</p></div></div>
+<Feedback Error="@Error" Notice="@Notice" Busy="@Busy" />
+<section class="panel section">
+    <h2>API do Headscale</h2>
+    <dl>
+        <dt>URL do servidor</dt><dd><code>@Api.BaseUrl</code></dd>
+        <dt>Credencial administrativa</dt><dd>@(Api.Configured ? "Configurada no backend" : "Configuração pendente")</dd>
+        <dt>Modo do painel</dt><dd>@(Api.Demo ? "Demonstração somente leitura" : "Servidor local")</dd>
+    </dl>
+    <p>Defina <code>HEADSCALE__BASE_URL</code> e <code>HEADSCALE__API_KEY</code> no processo do painel. Reinicie o painel para aplicar as alterações.</p>
+    <button class="button primary" @onclick="Test" disabled="@(Busy || Api.Demo)">Testar conexão</button>
+    @if (connected && Error is null) { <p class="message success" role="status">API autenticada com sucesso.</p> }
+</section>
+@code {
+    private bool connected;
+    private Task Test() => Run(async () => { await Api.Users(); connected = true; });
+}

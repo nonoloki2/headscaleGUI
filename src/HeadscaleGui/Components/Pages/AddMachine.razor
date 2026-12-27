@@ -1,0 +1,40 @@
+@page "/machines/add"
+@inherits ConsolePage
+<PageTitle>Adicionar dispositivo · Headscale</PageTitle>
+<a class="back" href="/machines">← Dispositivos</a>
+<div class="page-heading"><div><h1>Adicionar dispositivo</h1><p>Conecte um cliente Tailscale ao seu servidor Headscale.</p></div></div>
+<Feedback Error="@Error" Notice="@Notice" Busy="@Busy" />
+<div class="detail-grid">
+    <section class="panel section">
+        <h2>Registrar com um código</h2>
+        <p>No cliente, execute o comando com a URL acessível a partir do dispositivo. Abra o endereço retornado e informe o código de registro.</p>
+        <pre>tailscale up --login-server &lt;URL_DO_HEADSCALE&gt;</pre>
+        <form @onsubmit="Register" @onsubmit:preventDefault>
+            <label class="field">Usuário
+                <select required @bind="user">
+                    <option value="">Selecione uma conta</option>
+                    @foreach (var account in users) { <option value="@account.Name">@account.Name</option> }
+                </select>
+            </label>
+            <label class="field">Código de registro <input required autocomplete="off" @bind="authId" /></label>
+            <button class="button primary" disabled="@(Busy || Api.Demo || users.Length == 0)">Registrar dispositivo</button>
+        </form>
+    </section>
+    <section class="panel section">
+        <h2>Registrar com chave de pré-autorização</h2>
+        <p>Use uma chave de duração curta para provisionar dispositivos por linha de comando.</p>
+        <pre>tailscale up --login-server &lt;URL_DO_HEADSCALE&gt; --auth-key &lt;CHAVE&gt;</pre>
+        <a class="button" href="/settings/keys">Gerenciar chaves</a>
+    </section>
+</div>
+@code {
+    private Account[] users = [];
+    private string user = "";
+    private string authId = "";
+    protected override Task OnInitializedAsync() => Run(async () => users = await Api.Users());
+    private async Task Register()
+    {
+        await Run(() => Api.RegisterMachine(user, authId.Trim()), "Dispositivo registrado");
+        if (Notice is not null) authId = "";
+    }
+}

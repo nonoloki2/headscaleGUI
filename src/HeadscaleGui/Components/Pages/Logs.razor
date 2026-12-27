@@ -1,0 +1,35 @@
+@page "/logs"
+@inherits ConsolePage
+<PageTitle>Auditoria · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Auditoria</h1><p>Últimas 200 alterações feitas pelo painel local.</p></div>
+    <div class="inline">
+        @if (Visible().Any()) { <a class="button" href="@Csv()" download="headscale-auditoria.csv">Exportar CSV</a> }
+        <button class="button" disabled="@Busy" @onclick="Refresh">Atualizar</button>
+    </div>
+</div>
+<Feedback Error="@Error" Busy="@Busy" />
+<div class="panel">
+    <div class="toolbar"><input placeholder="Buscar alteração" aria-label="Filtrar auditoria" @bind="filter" @bind:event="oninput" /></div>
+    @if (Visible().Any())
+    {
+        <div class="table-wrap"><table>
+            <thead><tr><th>Data e hora</th><th>Alteração</th></tr></thead>
+            <tbody>@foreach (var entry in Visible()) { <tr><td>@Date(entry.At)</td><td>@entry.Action</td></tr> }</tbody>
+        </table></div>
+    }
+    else { <p class="empty">Nenhuma alteração encontrada.</p> }
+</div>
+@code {
+    private AuditEvent[] entries = [];
+    private string filter = "";
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(async () => entries = Api.Demo ? [] : await Audit.Recent());
+    private IEnumerable<AuditEvent> Visible() => entries.Where(entry => Match(filter, entry.Action));
+    private string Csv()
+    {
+        var rows = Visible().Select(entry => $"{entry.At:O},\"{entry.Action.Replace("\"", "\"\"")}\"");
+        var csv = "\uFEFFdata_hora,alteracao\r\n" + string.Join("\r\n", rows);
+        return "data:text/csv;charset=utf-8;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(csv));
+    }
+}

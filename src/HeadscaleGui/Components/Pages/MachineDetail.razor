@@ -1,0 +1,129 @@
+@page "/machines/{Id}"
+@inherits ConsolePage
+@inject NavigationManager Navigation
+
+<PageTitle>Dispositivo · Headscale</PageTitle>
+<a class="back" href="/machines">← Dispositivos</a>
+<div class="page-heading">
+    <div><h1>@(node?.Label ?? "Dispositivo")</h1>
+    @if (node is not null) { <p><i class="dot @(node.Online ? "up" : "")"></i> @(node.Online ? "Online" : "Offline") · @(node.User?.Name ?? "Sem usuário")</p> }
+    </div>
+    <button class="button" disabled="@Busy" @onclick="Refresh">Atualizar</button>
+</div>
+<Feedback Error="@Error" Notice="@Notice" Busy="@Busy" />
+@if (node is not null)
+{
+    <div class="detail-grid">
+        <section class="panel section">
+            <h2>Identidade</h2>
+            <dl>
+                <dt>Hostname</dt><dd>@node.Name</dd>
+                <dt>Última conexão</dt><dd>@Date(node.LastSeen)</dd>
+                <dt>Expiração</dt><dd>@(node.Expires ? Date(node.Expiry) : "Sem prazo de expiração")</dd>
+                <dt>Chave pública da máquina</dt><dd class="mono break">@(node.MachineKey ?? "—")</dd>
+                <dt>Chave pública do nó</dt><dd class="mono break">@(node.NodeKey ?? "—")</dd>
+            </dl>
+            <h2>Endereços</h2>
+            @foreach (var ip in node.IpAddresses)
+            {
+                <div class="inline"><code>@ip</code><button class="button" @onclick="() => Copy(ip)">Copiar</button></div>
+            }
+        </section>
+        <section class="panel section">
+            <h2>Nome e tags</h2>
+            <div class="field"><label for="node-name">Nome na rede</label><div class="inline">
+                <input id="node-name" @bind="name" /><button class="button" disabled="@(Busy || Api.Demo)" @onclick="Rename">Salvar</button>
+            </div></div>
+            <div class="field"><label for="node-tags">Tags</label><div class="inline">
+                <input id="node-tags" placeholder="tag:router, tag:server" @bind="tags" /><button class="button" disabled="@(Busy || Api.Demo)" @onclick="SetTags">Salvar</button>
+            </div></div>
+            <h2>Rotas</h2>
+            @if (RouteSettings.Length == 0) { <p class="muted">Nenhuma rota anunciada ou aprovada.</p> }
+            @foreach (var route in RouteSettings)
+            {
+                <label class="check"><input type="checkbox" checked="@approved.Contains(route)" disabled="@(Busy || Api.Demo)"
+                    @onchange="eventArgs => ToggleRoute(route, (bool)eventArgs.Value!)" /> <code>@route</code>@(node.AvailableRoutes.Contains(route) ? "" : " · não anunciada")</label>
+            }
+            @if (RouteSettings.Length != 0)
+            {
+                <button class="button" disabled="@(Busy || Api.Demo || approved.SetEquals(node.ApprovedRoutes))" @onclick="SetRoutes">Salvar rotas</button>
+            }
+        </section>
+        <section class="panel section">
+            <h2>Expiração e remoção</h2>
+            <div class="inline">
+                @if (node.Expires)
+                {
+                    <button class="button" disabled="@(Busy || Api.Demo)" @onclick="DisableExpiry">Desativar expiração</button>
+                }
+                else
+                {
+                    <label class="field">Validade em dias <input type="number" min="1" max="365" @bind="expiryDays" /></label>
+                    <button class="button" disabled="@(Busy || Api.Demo || expiryDays is < 1 or > 365)" @onclick="EnableExpiry">Definir expiração</button>
+                }
+                <button class="button danger" disabled="@(Busy || Api.Demo)" @onclick="Expire">Expirar agora</button>
+                <button class="button danger" disabled="@(Busy || Api.Demo)" @onclick="Delete">Remover dispositivo</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    private Machine? node;
+    private string name = "";
+    private string tags = "";
+    private int expiryDays = 90;
+    private HashSet<string> approved = [];
+    private string[] RouteSettings => node is null ? [] : node.AvailableRoutes.Union(node.ApprovedRoutes).Order().ToArray();
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (node?.Id != Id)
+            node = null;
+        return Refresh();
+    }
+
+    private Task Refresh() => Run(Load);
+    private async Task Load()
+    {
+        var result = await Api.Machine(Id);
+        node = result;
+        name = result.Label;
+        tags = string.Join(", ", result.Tags);
+        approved = result.ApprovedRoutes.ToHashSet(StringComparer.Ordinal);
+    }
+
+    private void ToggleRoute(string route, bool isApproved)
+    {
+        if (isApproved) approved.Add(route);
+        else approved.Remove(route);
+    }
+
+    private async Task Copy(string ip) => await Js.InvokeVoidAsync("headscalePanel.copy", ip);
+    private Task Rename() => Change(() => Api.RenameMachine(Id, name.Trim()), "Dispositivo renomeado");
+    private Task SetTags() => Change(() => Api.SetTags(Id, Split(tags)), "Tags do dispositivo atualizadas");
+    private Task SetRoutes() => Change(async () =>
+    {
+        var current = await Api.Machine(Id);
+        if (!current.ApprovedRoutes.ToHashSet().SetEquals(node!.ApprovedRoutes))
+            throw new HeadscaleException("As rotas aprovadas mudaram. Atualize o dispositivo e revise a seleção.");
+        await Api.SetRoutes(Id, approved.Order().ToArray());
+    }, "Rotas do dispositivo atualizadas");
+    private Task DisableExpiry() => Change(() => Api.ExpireMachine(Id, disableExpiry: true), "Expiração desativada");
+    private Task EnableExpiry() => Change(() => Api.ExpireMachine(Id, expiry: DateTimeOffset.UtcNow.AddDays(expiryDays)), "Prazo de expiração atualizado");
+    private Task Expire() => Change(() => Api.ExpireMachine(Id), "Chave do dispositivo expirada", "Expirar a chave deste dispositivo agora?");
+    private async Task Delete()
+    {
+        await Run(() => Api.DeleteMachine(Id), $"Dispositivo removido ({Id})", "Remover este dispositivo da rede?");
+        if (Error is null && Notice is not null)
+            Navigation.NavigateTo("/machines");
+    }
+
+    private async Task Change(Func<Task> operation, string description, string? confirmation = null)
+    {
+        await Run(operation, $"{description} ({Id})", confirmation);
+        if (Notice is not null)
+            await Run(Load, preserveNotice: true);
+    }
+}

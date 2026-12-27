@@ -1,0 +1,69 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+@inject HeadscaleClient Api
+@inject IJSRuntime Js
+
+<div class="shell">
+    <aside class="sidebar @(menuOpen ? "open" : "")" aria-label="Menu principal">
+        <a class="brand" href="/dashboard">
+            <img src="@Assets["smartdev-logo.jpeg"]"
+                 alt="SmartDev Business — Headscale Administration Center"
+                 width="2688" height="1512" />
+        </a>
+        <nav @onclick="CloseMenu">
+            <div class="nav-group"><span>Visão geral</span>
+                <NavLink href="/dashboard" Match="NavLinkMatch.All"><b aria-hidden="true">▦</b>Painel</NavLink>
+            </div>
+            <div class="nav-group"><span>Rede</span>
+                <NavLink href="/machines"><b aria-hidden="true">▣</b>Dispositivos</NavLink>
+                <NavLink href="/services"><b aria-hidden="true">⇄</b>Rotas e saída</NavLink>
+                <NavLink href="/apps"><b aria-hidden="true">⊞</b>Aplicativos</NavLink>
+                <NavLink href="/dns"><b aria-hidden="true">◎</b>DNS</NavLink>
+            </div>
+            <div class="nav-group"><span>Acesso e identidade</span>
+                <NavLink href="/acls"><b aria-hidden="true">◇</b>Controle de acesso</NavLink>
+                <NavLink href="/users"><b aria-hidden="true">♙</b>Usuários</NavLink>
+            </div>
+            <div class="nav-group"><span>Observabilidade</span>
+                <NavLink href="/logs"><b aria-hidden="true">▤</b>Auditoria</NavLink>
+            </div>
+            <div class="nav-group"><span>Configurações</span>
+                <NavLink href="/settings/security"><b aria-hidden="true">◇</b>Segurança</NavLink>
+                <NavLink href="/settings/keys"><b aria-hidden="true">⚿</b>Chaves</NavLink>
+                <NavLink href="/settings/general"><b aria-hidden="true">⚙</b>Geral</NavLink>
+                <NavLink href="/settings/rbac"><b aria-hidden="true">◈</b>Acesso ao painel</NavLink>
+            </div>
+        </nav>
+        <div class="sidebar-foot">
+            <span class="dot @(Api.Demo || Api.Configured ? "up" : "")"></span>
+            <div>@(Api.Demo ? "Demonstração" : Api.Configured ? "Conexão configurada" : "Configuração pendente")
+                <small>@(Api.Demo ? "Dados fictícios · somente leitura" : "Painel local · Blazor Server")</small>
+            </div>
+        </div>
+    </aside>
+    <div class="workspace">
+        <header class="topbar">
+            <button type="button" class="mobile-menu" aria-expanded="@menuOpen" aria-label="Alternar menu" @onclick="() => menuOpen = !menuOpen">☰</button>
+            <form class="global-search" @onsubmit="Search" @onsubmit:preventDefault>
+                <span aria-hidden="true">⌕</span>
+                <input id="global-search" aria-label="Buscar dispositivos, IPs, usuários ou tags" placeholder="Buscar dispositivo, IP ou tag" @bind="query" />
+                <kbd>Ctrl K</kbd>
+            </form>
+            <div class="top-actions">
+                <Notifications />
+                <button type="button" aria-label="Alternar tema" title="Alternar tema" class="icon-button" @onclick="ToggleTheme">◐</button>
+                <a class="button primary" href="/machines/add">＋ <span>Adicionar dispositivo</span></a>
+            </div>
+        </header>
+        <main id="main">@Body</main>
+    </div>
+</div>
+
+@code {
+    private bool menuOpen;
+    private string query = "";
+    private void CloseMenu() => menuOpen = false;
+    private void Search() => Navigation.NavigateTo($"/machines?q={Uri.EscapeDataString(query.Trim())}");
+    private ValueTask ToggleThemeAsync() => Js.InvokeVoidAsync("headscalePanel.theme");
+    private async Task ToggleTheme() => await ToggleThemeAsync();
+}

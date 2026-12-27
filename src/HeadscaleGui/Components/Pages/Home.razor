@@ -1,0 +1,69 @@
+@page "/"
+@page "/dashboard"
+@inherits ConsolePage
+
+<PageTitle>Painel · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Painel</h1><p>Acompanhe os dispositivos e as rotas da sua rede Headscale.</p></div>
+    <button class="button" @onclick="Refresh" disabled="@Busy">Atualizar</button>
+</div>
+@if (Api.Demo)
+{
+    <div class="message"><strong>Modo demonstração.</strong> Os dados abaixo são fictícios. <a href="/settings/general">Configurar conexão</a></div>
+}
+<Feedback Error="@Error" Busy="@Busy" />
+<div class="metrics">
+    <a class="panel metric" href="/machines"><span>Dispositivos</span><strong>@(machines?.Length.ToString() ?? "—")</strong><small>Na rede</small></a>
+    <a class="panel metric" href="/machines?status=online"><span><i class="dot up"></i> Online</span><strong>@(machines?.Count(machine => machine.Online).ToString() ?? "—")</strong><small>Conectados agora</small></a>
+    <a class="panel metric" href="/services"><span>Roteadores de sub-rede</span><strong>@(machines?.Count(machine => machine.ApprovedRoutes.Any(route => !IsExit(route))).ToString() ?? "—")</strong><small>Com rotas aprovadas</small></a>
+    <a class="panel metric" href="/users"><span>Usuários</span><strong>@(users?.Length.ToString() ?? "—")</strong><small>Cadastrados no Headscale</small></a>
+</div>
+<div class="dashboard-grid">
+    <section class="panel">
+        <div class="panel-heading"><h2>Dispositivos</h2><a href="/machines">Ver todos →</a></div>
+        @if (machines is { Length: > 0 })
+        {
+            @foreach (var machine in machines.Take(5))
+            {
+                <a class="record" href="@($"/machines/{machine.Id}")">
+                    <span class="device-icon" aria-hidden="true">▣</span>
+                    <span><strong>@machine.Label</strong><small class="mono">@string.Join(" · ", machine.IpAddresses.Take(1))</small></span>
+                    <span class="status @(machine.Online ? "online" : "")"><i class="dot"></i>@(machine.Online ? "Online" : "Offline")</span>
+                </a>
+            }
+        }
+        else if (machines is not null)
+        {
+            <p class="empty">Nenhum dispositivo cadastrado.</p>
+        }
+    </section>
+    <section class="panel">
+        <div class="panel-heading"><h2>Atividade do painel</h2><a href="/logs">Ver auditoria →</a></div>
+        @if (events.Length == 0)
+        {
+            <p class="empty">Nenhuma alteração registrada.</p>
+        }
+        @foreach (var entry in events)
+        {
+            <div class="record"><span><strong>@entry.Action</strong><small>@Date(entry.At)</small></span></div>
+        }
+    </section>
+</div>
+
+@code {
+    private Machine[]? machines;
+    private Account[]? users;
+    private AuditEvent[] events = [];
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(async () =>
+    {
+        events = Api.Demo ? [] : await Audit.Recent(5);
+        var devices = Api.Machines();
+        var accounts = Api.Users();
+        await Task.WhenAll(devices, accounts);
+        machines = await devices;
+        users = await accounts;
+    });
+
+    private static bool IsExit(string route) => route is "0.0.0.0/0" or "::/0";
+}

@@ -1,0 +1,58 @@
+@page "/acls"
+@inherits ConsolePage
+<PageTitle>Controle de acesso · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Controle de acesso</h1><p>Edite a política HuJSON e valide as regras e os testes no servidor.</p></div>
+    <button class="button" @onclick="Reload" disabled="@Busy">Recarregar política</button>
+</div>
+<Feedback Error="@Error" Notice="@Notice" Busy="@Busy" />
+@if (valid) { <p class="message success" role="status">Política validada pelo Headscale.</p> }
+@if (loaded)
+{
+    <section class="panel section">
+        <label class="field" for="policy">Política HuJSON</label>
+        <textarea id="policy" class="mono" rows="17" spellcheck="false" @bind="draft" @bind:event="oninput"
+                  @bind:after="() => valid = false" readonly="@Api.Demo"></textarea>
+        <div class="inline">
+            <button class="button" @onclick="Validate" disabled="@(Busy || Api.Demo)">Validar política</button>
+            <button class="button" @onclick="() => showComparison = !showComparison">@(showComparison ? "Ocultar comparação" : "Comparar com a versão atual")</button>
+            <button class="button primary" @onclick="Save" disabled="@(Busy || Api.Demo || draft == current)">Salvar política</button>
+        </div>
+        <p class="muted">O salvamento pela interface requer <code>policy.mode: database</code> no Headscale.</p>
+    </section>
+    @if (showComparison)
+    {
+        <div class="detail-grid">
+            <section class="panel section"><h2>Política carregada</h2><pre>@current</pre></section>
+            <section class="panel section"><h2>Rascunho</h2><pre>@draft</pre></section>
+        </div>
+    }
+}
+@code {
+    private bool loaded;
+    private bool valid;
+    private bool showComparison;
+    private string current = "";
+    private string draft = "";
+
+    protected override Task OnInitializedAsync() => Run(Load);
+    private Task Reload() => Run(Load, confirmation: loaded && current != draft ? "Descartar as alterações do rascunho?" : null);
+    private async Task Load()
+    {
+        current = draft = await Api.Policy();
+        loaded = true;
+        valid = false;
+    }
+
+    private Task Validate() => Run(async () => { await Api.CheckPolicy(draft); valid = true; });
+    private Task Save() => Run(async () =>
+    {
+        var candidate = draft;
+        if (await Api.Policy() != current)
+            throw new HeadscaleException("A política mudou no servidor. Copie seu rascunho e recarregue a política.");
+        await Api.CheckPolicy(candidate);
+        await Api.SetPolicy(candidate);
+        current = candidate;
+        valid = true;
+    }, "Política de acesso atualizada", "Aplicar esta política à rede Headscale?");
+}

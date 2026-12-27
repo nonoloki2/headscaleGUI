@@ -1,0 +1,72 @@
+@page "/machines"
+@inherits ConsolePage
+
+<PageTitle>Dispositivos · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Dispositivos</h1><p>Consulte os endereços, usuários, tags e o estado de conexão dos dispositivos.</p></div>
+    <button class="button" @onclick="Refresh" disabled="@Busy">Atualizar</button>
+</div>
+<Feedback Error="@Error" Busy="@Busy" />
+<div class="panel">
+    <div class="toolbar">
+        @if (UserId is not null) { <a class="button" href="/machines">Todos os usuários</a> }
+        <input placeholder="Nome, IP, usuário ou tag" aria-label="Filtrar dispositivos" @bind="filter" @bind:event="oninput" />
+        <select aria-label="Estado do dispositivo" @bind="status">
+            <option value="">Todos os dispositivos</option><option value="online">Online</option>
+            <option value="offline">Offline</option><option value="routers">Anunciam rotas</option>
+            <option value="expiring">Expiram em até 7 dias</option>
+        </select>
+    </div>
+    @if (devices is not null)
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Dispositivo</th><th>Endereços</th><th>Usuário / Tags</th><th>Última conexão</th></tr></thead>
+                <tbody>
+                    @foreach (var node in Filtered())
+                    {
+                        <tr>
+                            <td><a class="table-link" href="@($"/machines/{node.Id}")">@node.Label</a>
+                                <small><i class="dot @(node.Online ? "up" : "")"></i> @(node.Online ? "Online" : "Offline")</small></td>
+                            <td class="mono">@foreach (var ip in node.IpAddresses) { <div>@ip</div> }</td>
+                            <td>@(node.User?.Name ?? "—")
+                                @foreach (var tag in node.Tags) { <span class="tag">@tag</span> }</td>
+                            <td>@(node.Online ? "Conectado" : Date(node.LastSeen))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (!Filtered().Any()) { <p class="empty">Nenhum dispositivo encontrado.</p> }
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    [SupplyParameterFromQuery] public string? UserId { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? Status { get; set; }
+    private Machine[]? devices;
+    private string filter = "";
+    private string status = "";
+
+    protected override void OnParametersSet()
+    {
+        filter = Query ?? "";
+        status = Status ?? "";
+    }
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(async () => devices = await Api.Machines());
+
+    private IEnumerable<Machine> Filtered() => (devices ?? []).Where(node =>
+        (UserId is null || node.User?.Id == UserId)
+        && Match(filter, node.Name, node.GivenName, node.User?.Name, node.User?.DisplayName,
+            string.Join(' ', node.IpAddresses), string.Join(' ', node.Tags))
+        && (status switch
+        {
+            "online" => node.Online,
+            "offline" => !node.Online,
+            "routers" => node.AvailableRoutes.Length > 0,
+            "expiring" => node.Expires && node.Expiry >= DateTimeOffset.UtcNow && node.Expiry <= DateTimeOffset.UtcNow.AddDays(7),
+            _ => true
+        }));
+}

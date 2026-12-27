@@ -1,0 +1,55 @@
+@page "/services"
+@inherits ConsolePage
+<PageTitle>Rotas e saída · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Rotas e saída</h1><p>Veja os dispositivos que anunciam sub-redes ou oferecem saída para a internet.</p></div>
+    <button class="button" @onclick="Refresh" disabled="@Busy">Atualizar</button>
+</div>
+<Feedback Error="@Error" Busy="@Busy" />
+<div class="panel">
+    @if (Pending)
+    {
+        <div class="toolbar"><strong>Rotas aguardando aprovação</strong><a class="button" href="/services">Ver todas</a></div>
+    }
+    else
+    {
+        <div class="toolbar tabs">
+        <button class="button @(exit ? "" : "selected")" aria-pressed="@(!exit)" @onclick="() => exit = false">Sub-redes</button>
+        <button class="button @(exit ? "selected" : "")" aria-pressed="@exit" @onclick="() => exit = true">Nós de saída</button>
+        </div>
+    }
+    @if (nodes is not null)
+    {
+        <div class="table-wrap">
+            <table><thead><tr><th>Prefixo</th><th>Dispositivos</th><th>Aprovados e online</th></tr></thead>
+            <tbody>
+                @foreach (var row in RouteGroups())
+                {
+                    <tr>
+                        <td><code>@row.Key</code></td>
+                        <td>@foreach (var machine in row.Select(item => item.Node))
+                            {
+                                <a class="tag" href="@($"/machines/{machine.Id}")">@machine.Label</a>
+                            }
+                        </td>
+                        <td>@row.Count(item => item.Node.Online && item.Node.ApprovedRoutes.Contains(row.Key)) / @row.Count()</td>
+                    </tr>
+                }
+            </tbody></table>
+        </div>
+        @if (!RouteGroups().Any()) { <p class="empty">Nenhuma rota nesta categoria.</p> }
+    }
+</div>
+@code {
+    [SupplyParameterFromQuery] public bool Pending { get; set; }
+    private bool exit;
+    private Machine[]? nodes;
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(async () => nodes = await Api.Machines());
+    private IEnumerable<IGrouping<string, (Machine Node, string Route)>> RouteGroups() =>
+        (nodes ?? []).SelectMany(node => node.AvailableRoutes.Union(node.ApprovedRoutes).Select(route => (Node: node, Route: route)))
+            .Where(item => Pending
+                ? item.Node.AvailableRoutes.Contains(item.Route) && !item.Node.ApprovedRoutes.Contains(item.Route)
+                : (item.Route is "0.0.0.0/0" or "::/0") == exit)
+            .GroupBy(item => item.Route).OrderBy(group => group.Key);
+}

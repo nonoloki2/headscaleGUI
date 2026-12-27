@@ -1,0 +1,140 @@
+@page "/settings/keys"
+@inherits ConsolePage
+<PageTitle>Chaves · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Chaves</h1><p>Crie e revogue credenciais de provisionamento de dispositivos e integração.</p></div>
+    <button class="button" disabled="@Busy" @onclick="Refresh">Atualizar</button>
+</div>
+<Feedback Error="@Error" Notice="@Notice" Busy="@Busy" />
+<div class="toolbar tabs">
+    <button class="button @(!apiTab ? "selected" : "")" aria-pressed="@(!apiTab)" disabled="@Busy" @onclick="() => SwitchTab(false)">Pré-autorização</button>
+    <button class="button @(apiTab ? "selected" : "")" aria-pressed="@apiTab" disabled="@Busy" @onclick="() => SwitchTab(true)">Chaves de API</button>
+</div>
+@if (issuedKey is not null)
+{
+    <div class="message success">
+        <strong>Copie a chave agora. O Headscale só exibe o valor completo na criação.</strong>
+        <div class="inline"><code class="break">@issuedKey</code>
+            <button class="button" @onclick="Copy">Copiar</button>
+            <button class="button" @onclick="() => issuedKey = null">Ocultar</button>
+        </div>
+    </div>
+}
+<form class="panel section" @onsubmit="Create" @onsubmit:preventDefault>
+    <h2>@(apiTab ? "Gerar chave de API" : "Gerar chave de pré-autorização")</h2>
+    <div class="form-grid">
+        @if (!apiTab)
+        {
+            <label class="field">Usuário
+                <select @bind="userId">
+                    <option value="">Chave vinculada a tags</option>
+                    @foreach (var user in users) { <option value="@user.Id">@user.Name</option> }
+                </select>
+            </label>
+            <label class="field">Tags <input placeholder="tag:router" required="@(string.IsNullOrEmpty(userId))" @bind="tags" /></label>
+        }
+        <label class="field">Validade em horas <input type="number" required min="1" max="8760" @bind="hours" /></label>
+    </div>
+    @if (!apiTab)
+    {
+        <div class="inline"><label class="check"><input type="checkbox" @bind="reusable" /> Reutilizável</label>
+            <label class="check"><input type="checkbox" @bind="ephemeral" /> Dispositivo efêmero</label></div>
+    }
+    <button class="button primary" disabled="@(Busy || Api.Demo)">Gerar chave</button>
+</form>
+<div class="panel table-wrap">
+    <table>
+        <thead><tr><th>@(apiTab ? "Prefixo" : "Identificador / Usuário")</th><th>Expiração</th><th>Uso</th><th>Ações</th></tr></thead>
+        <tbody>
+        @if (apiTab)
+        {
+            @foreach (var key in apiKeys)
+            {
+                var panelKey = Api.IsPanelKey(key.Prefix);
+                <tr><td><code>@key.Prefix</code> @if (panelKey) { <small>Chave do painel</small> }</td>
+                    <td>@Date(key.Expiration)</td><td>@Date(key.LastSeen)</td>
+                    <td><button class="button danger" disabled="@(Busy || Api.Demo || panelKey)" @onclick="() => Update(() => Api.ExpireApiKey(key.Id), false)">Expirar</button>
+                        <button class="button danger" disabled="@(Busy || Api.Demo || panelKey)" @onclick="() => Update(() => Api.DeleteApiKey(key.Prefix), true)">Remover</button></td></tr>
+            }
+        }
+        else
+        {
+            @foreach (var key in authKeys)
+            {
+                <tr><td>#@key.Id · @(key.User?.Name ?? "Chave de tags")
+                        @foreach (var tag in key.AclTags ?? []) { <span class="tag">@tag</span> }</td>
+                    <td>@Date(key.Expiration)</td><td>@(key.Reusable ? "Reutilizável" : key.Used ? "Usada" : "Uso único")@(key.Ephemeral ? " · Efêmera" : "")</td>
+                    <td><button class="button danger" disabled="@(Busy || Api.Demo)" @onclick="() => Update(() => Api.ExpireAuthKey(key.Id), false)">Expirar</button>
+                        <button class="button danger" disabled="@(Busy || Api.Demo)" @onclick="() => Update(() => Api.DeleteAuthKey(key.Id), true)">Remover</button></td></tr>
+            }
+        }
+        </tbody>
+    </table>
+    @if ((apiTab ? apiKeys.Length : authKeys.Length) == 0 && Error is null) { <p class="empty">Nenhuma chave cadastrada.</p> }
+</div>
+
+@code {
+    private bool apiTab;
+    private string? issuedKey;
+    private string userId = "";
+    private string tags = "";
+    private int hours = 1;
+    private bool reusable;
+    private bool ephemeral;
+    private Account[] users = [];
+    private AuthKey[] authKeys = [];
+    private ApiKey[] apiKeys = [];
+
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(Load);
+    private async Task Load()
+    {
+        if (apiTab) apiKeys = await Api.ApiKeys();
+        else
+        {
+            var accounts = Api.Users();
+            var keys = Api.AuthKeys();
+            await Task.WhenAll(accounts, keys);
+            users = await accounts;
+            authKeys = (await keys).Select(key => key with { Key = "" }).ToArray();
+        }
+    }
+
+    private Task SwitchTab(bool showApi)
+    {
+        apiTab = showApi;
+        issuedKey = null;
+        hours = showApi ? 24 : 1;
+        return Refresh();
+    }
+
+    private async Task Create()
+    {
+        if (hours is < 1 or > 8760)
+            return;
+        await Run(async () =>
+        {
+            var expiration = DateTimeOffset.UtcNow.AddHours(hours);
+            var aclTags = Split(tags);
+            if (!apiTab && userId.Length == 0 && aclTags.Length == 0)
+                throw new HeadscaleException("Selecione um usuário ou informe ao menos uma tag.");
+            issuedKey = apiTab
+                ? await Api.CreateApiKey(expiration)
+                : (await Api.CreateAuthKey(userId.Length == 0 ? null : userId, expiration, aclTags, reusable, ephemeral)).Key;
+        }, apiTab ? "Chave de API criada" : "Chave de pré-autorização criada");
+
+        if (Notice is not null) await Run(Load, preserveNotice: true);
+    }
+
+    private async Task Update(Func<Task> operation, bool remove)
+    {
+        await Run(operation, remove ? "Chave removida" : "Chave expirada",
+            remove ? "Remover esta chave?" : "Expirar esta chave agora?");
+        if (Notice is not null) await Run(Load, preserveNotice: true);
+    }
+
+    private async Task Copy()
+    {
+        if (issuedKey is not null) await Js.InvokeVoidAsync("headscalePanel.copy", issuedKey);
+    }
+}

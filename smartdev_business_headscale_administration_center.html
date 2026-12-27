@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartDev Business — Headscale Administration Center</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              400: '#38bdf8',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              900: '#1e3a8a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbars for a clean Fluent look */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+
+    /* Smooth view transitions */
+    .view-section { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Toast animation */
+    @keyframes slideInRight {
+      from { opacity: 0; transform: translateX(24px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .toast-enter { animation: slideInRight 0.25s ease-out forwards; }
+
+    /* Pulse indicator */
+    .pulse-dot {
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+      animation: pulseGreen 2s infinite;
+    }
+    @keyframes pulseGreen {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); }
+      70% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-[#0F172A] dark:text-slate-100 font-sans antialiased selection:bg-brand-600/30">
+
+  <!-- App Container -->
+  <div class="min-h-screen flex overflow-x-hidden">
+
+    <!-- Mobile Backdrop -->
+    <div id="mobile-backdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-30 hidden lg:hidden"></div>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-white dark:bg-[#111827] border-r border-slate-200 dark:border-slate-800/80 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shrink-0">
+      <!-- Brand Header -->
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800/80 flex items-center gap-3">
+        <!-- Minimalist Circular SVG Logo -->
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-brand-400 flex items-center justify-center shadow-lg shadow-brand-600/25 shrink-0">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke-opacity="0.35" />
+            <circle cx="12" cy="6" r="1.8" fill="currentColor" />
+            <circle cx="6.8" cy="15.5" r="1.8" fill="currentColor" />
+            <circle cx="17.2" cy="15.5" r="1.8" fill="currentColor" />
+            <path d="M12 7.8L7.8 14M12 7.8L16.2 14M8.6 15.5H15.4" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">SmartDev Business</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Smart Solutions for a Smarter World</div>
+        </div>
+      </div>
+
+      <!-- Navigation Menu -->
+      <nav class="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Navegação principal">
+        <div class="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Administração</div>
+
+        <button onclick="navigate('dashboard')" data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+          <span>Visão Geral</span>
+        </button>
+
+        <button onclick="navigate('nodes')" data-nav="nodes" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm4 14h8m-4-4v4"/></svg>
+            <span>Máquinas / Nodes</span>
+          </span>
+          <span id="sidebar-pending-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">1</span>
+        </button>
+
+        <button onclick="navigate('routes')" data-nav="routes" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+          <span>Subnet Routers</span>
+        </button>
+
+        <button onclick="navigate('users')" data-nav="users" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>Usuários & Namespaces</span>
+        </button>
+
+        <div class="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Segurança Zero Trust</div>
+
+        <button onclick="navigate('preauth')" data-nav="preauth" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+          <span>Chaves Pre-Auth</span>
+        </button>
+
+        <button onclick="navigate('acls')" data-nav="acls" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          <span>Tags & ACLs (HuJSON)</span>
+        </button>
+
+        <button onclick="navigate('logs')" data-nav="logs" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span>Logs & Auditoria</span>
+        </button>
+
+        <button onclick="navigate('settings')" data-nav="settings" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>Configurações da API</span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Footer: BFF Status -->
+      <div class="p-4 border-t border-slate-200 dark:border-slate-800/80">
+        <div class="rounded-xl bg-slate-100 dark:bg-[#1E293B] p-3 border border-slate-200 dark:border-slate-700/60">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Headscale API (BFF)</span>
+            <span class="flex items-center gap-1.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 pulse-dot"></span> Online
+            </span>
+          </div>
+          <div class="font-mono text-[11px] text-slate-500 dark:text-slate-400">127.0.0.1:8080 • v0.23</div>
+          <div class="mt-2 pt-2 border-t border-slate-200 dark:border-slate-700/60 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+            <span>.NET 10 • Blazor Server</span>
+            <span class="text-brand-600 dark:text-brand-400 font-medium">SignalR</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Topbar -->
+      <header class="sticky top-0 z-20 h-16 bg-white/80 dark:bg-[#0F172A]/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 px-4 sm:px-6 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Abrir menu">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="min-w-0">
+            <h1 id="page-title" class="text-base sm:text-lg font-semibold text-slate-900 dark:text-white truncate">Visão Geral</h1>
+            <p class="hidden sm:block text-xs text-slate-500 dark:text-slate-400 truncate">Headscale Administration Center • Zero Trust para Omnissa Horizon VDI</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <!-- API Status Pill -->
+          <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span class="font-mono">127.0.0.1:8080</span>
+            <span>• Conectado</span>
+          </div>
+
+          <!-- Theme Toggle -->
+          <button onclick="toggleTheme()" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-slate-600 dark:text-slate-300 hover:border-brand-500 transition-colors" title="Alternar tema claro/escuro" aria-label="Alternar tema">
+            <svg id="theme-icon-sun" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            <svg id="theme-icon-moon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+          </button>
+
+          <!-- User Avatar -->
+          <div class="flex items-center gap-2.5 pl-2 border-l border-slate-200 dark:border-slate-800">
+            <div class="w-8 h-8 rounded-full bg-brand-600/20 text-brand-600 dark:text-brand-400 border border-brand-500/30 flex items-center justify-center text-xs font-bold">SD</div>
+            <div class="hidden sm:block leading-tight">
+              <div class="text-xs font-semibold text-slate-900 dark:text-white">Admin Infra</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">admin@smartdev.local</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Views Container -->
+      <main class="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-6">
+
+        <!-- 1. DASHBOARD VIEW -->
+        <section id="view-dashboard" class="view-section space-y-6">
+          <!-- BFF Security Banner -->
+          <div class="rounded-2xl bg-gradient-to-r from-brand-600/15 via-brand-500/10 to-transparent border border-brand-500/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="p-2 rounded-xl bg-brand-600 text-white shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+              </div>
+              <div>
+                <h2 class="text-sm font-semibold text-slate-900 dark:text-white">API Key protegida no servidor (Arquitetura BFF)</h2>
+                <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">O navegador nunca enxerga a chave administrativa do Headscale. Toda comunicação ocorre via <span class="font-mono text-brand-600 dark:text-brand-400">HttpClient</span> interno em <span class="font-mono">127.0.0.1:8080</span> no backend .NET 10 / Blazor Server.</p>
+              </div>
+            </div>
+            <button onclick="navigate('settings')" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 hover:border-brand-500 transition-colors">Ver Config. API</button>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Total de Nós (Nodes)</span>
+                <span class="p-2 rounded-lg bg-brand-500/10 text-brand-600 dark:text-brand-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V6z"/></svg>
+                </span>
+              </div>
+              <div id="kpi-total-nodes" class="mt-3 text-3xl font-bold text-slate-900 dark:text-white">6</div>
+              <div id="kpi-nodes-breakdown" class="mt-1 text-xs text-slate-500 dark:text-slate-400">4 online • 1 offline • 1 pendente</div>
+            </div>
+
+            <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Subnet Routers (HA)</span>
+                <span class="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2"/></svg>
+                </span>
+              </div>
+              <div id="kpi-ha-routers" class="mt-3 text-3xl font-bold text-emerald-600 dark:text-emerald-400">2 / 2</div>
+              <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">Ubuntu 26.04 LTS • Horizon VDI</div>
+            </div>
+
+            <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Usuários / Namespaces</span>
+                <span class="p-2 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0"/></svg>
+                </span>
+              </div>
+              <div id="kpi-users-count" class="mt-3 text-3xl font-bold text-slate-900 dark:text-white">4</div>
+              <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">Sem limite de licenças</div>
+            </div>
+
+            <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Aguardando Aprovação</span>
+                <span class="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </span>
+              </div>
+              <div id="kpi-pending-count" class="mt-3 text-3xl font-bold text-amber-600 dark:text-amber-400">1</div>
+              <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <button onclick="navigate('nodes'); setNodeFilter('pending');" class="text-brand-600 dark:text-brand-400 hover:underline font-medium">Revisar dispositivos →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Grid: Network Health Chart & Recent Activity -->
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <!-- Network Topology / Traffic Summary -->
+            <div class="xl:col-span-2 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+                <div>
+                  <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Status da Malha Zero Trust & Tráfego VDI (24h)</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Conexões simultâneas via WireGuard para Horizon UAG (10.10.20.10)</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 w-fit">Latência média: 11 ms</span>
+              </div>
+              <!-- Clean SVG Bar Chart -->
+              <div class="h-48 flex items-end justify-between gap-2 sm:gap-3 pt-4 px-1">
+                <div class="flex-1 flex flex-col items-center gap-2"><div class="w-full bg-brand-600/20 dark:bg-brand-500/20 rounded-t-lg relative overflow-hidden" style="height: 36%"><div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg h-full"></div></div><span class="text-[10px] text-slate-400">00h</span></div>
+                <div class="flex-1 flex flex-col items-center gap-2"><div class="w-full bg-brand-600/20 dark:bg-brand-500/20 rounded-t-lg relative overflow-hidden" style="height: 24%"><div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg h-full"></div></div><span class="text-[10px] text-slate-400">03h</span></div>
+                <div class="flex-1 flex flex-col items-center gap-2"><div class="w-full bg-brand-600/20 dark:bg-brand-500/20 rounded-t-lg relative overflow-hidden" style="height: 48%"><div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg h-full"></div></div><span class="text-[10px] text-slate-400">06h</span></div>
+                <div class="flex-1 flex flex-col items-center gap-2"><div class="w-full bg-brand-600/20 dark:bg-brand-500/20 rounded-t-lg relative overflow-hidden" style="height: 82%"><div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg h-full"></div></div><span class="text-[10px] text-slate-400">09h</span></div>
+                <div class="flex-1 flex flex-col items-center gap-2"><div class="w-full bg-brand-600/20 dark:bg-brand-500/20 rounded-t-lg relative overflow-hidden" style="height: 94%"><div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg h-full"></div></div><span class="text-[10px] text-slate-400">12h</span></div>
+                <div class="flex-1 flex flex-col items-center gap-2"><div class="w-full bg-brand-600/20 dark:bg-brand-500/20 rounded-t-lg relative overflow-hidden" style="height: 88%"><div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg h-full"></div></div><span class="text-[10px] text-slate-400">15h</span></div>
+                <div class="flex-1 flex flex-col items-center gap-2"><div class="w-full bg-brand-600/20 dark:bg-brand-500/20 rounded-t-lg relative overflow-hidden" style="height: 68%"><div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg h-full"></div></div><span class="text-[10px] text-slate-400">18h</span></div>
+                <div class="flex-1 flex flex-col items-center gap-2"><div class="w-full bg-brand-600/20 dark:bg-brand-500/20 rounded-t-lg relative overflow-hidden" style="height: 44%"><div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-brand-600 to-brand-400 rounded-t-lg h-full"></div></div><span class="text-[10px] text-slate-400">21h</span></div>
+              </div>
+              <div class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700/60 flex flex-wrap gap-4 text-xs text-slate-500 dark:text-slate-400">
+                <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-brand-500"></span> Sessões VDI ativas (Blast 8443)</div>
+                <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Failover HA ativo: vdi-router-01 → vdi-router-02</div>
+              </div>
+            </div>
+
+            <!-- Recent Activity -->
+            <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 flex flex-col">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Atividade Recente</h3>
+                <button onclick="navigate('logs')" class="text-xs text-brand-600 dark:text-brand-400 hover:underline font-medium">Ver todos</button>
+              </div>
+              <div id="dashboard-activity-list" class="space-y-3 flex-1 overflow-y-auto max-h-64"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. NODES VIEW -->
+        <section id="view-nodes" class="view-section hidden space-y-5">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 flex-1">
+              <div class="relative flex-1 min-w-[200px] max-w-sm">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                <input id="node-search" oninput="renderNodes()" type="text" placeholder="Buscar por nome, IP ou usuário..." class="w-full pl-9 pr-3 py-2 text-sm rounded-xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-brand-500" />
+              </div>
+              <select id="node-status-filter" onchange="renderNodes()" class="px-3 py-2 text-sm rounded-xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-brand-500">
+                <option value="all">Todos os status</option>
+                <option value="online">Online</option>
+                <option value="offline">Offline</option>
+                <option value="pending">Pendente de Aprovação</option>
+              </select>
+              <select id="node-tag-filter" onchange="renderNodes()" class="px-3 py-2 text-sm rounded-xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-brand-500">
+                <option value="all">Todas as Tags</option>
+                <option value="tag:vdi-router">tag:vdi-router</option>
+                <option value="tag:vdi-users">tag:vdi-users</option>
+                <option value="tag:app-connector">tag:app-connector</option>
+                <option value="tag:admin">tag:admin</option>
+              </select>
+            </div>
+            <button onclick="openModal('modal-preauth')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium transition-colors shadow-sm shadow-brand-600/30 shrink-0">+ Adicionar Node (Pre-Auth)</button>
+          </div>
+
+          <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[780px]">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-[#111827]/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th class="py-3.5 px-4">Máquina / Sistema</th>
+                    <th class="py-3.5 px-4">Usuário</th>
+                    <th class="py-3.5 px-4">Endereço IP</th>
+                    <th class="py-3.5 px-4">Tags</th>
+                    <th class="py-3.5 px-4">Status</th>
+                    <th class="py-3.5 px-4 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="nodes-table-body" class="divide-y divide-slate-200 dark:divide-slate-700/40 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. SUBNET ROUTERS VIEW -->
+        <section id="view-routes" class="view-section hidden space-y-6">
+          <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+              <div class="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </div>
+              <div>
+                <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Alta Disponibilidade (HA) Ativa — Horizon VDI</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">As rotas do Omnissa Horizon estão anunciadas simultaneamente por <span class="font-mono text-slate-700 dark:text-slate-200">vdi-router-01</span> e <span class="font-mono text-slate-700 dark:text-slate-200">vdi-router-02</span> (Ubuntu 26.04 LTS com hardening).</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">vdi-router-01 • Primário</span>
+              <span class="px-3 py-1 rounded-full text-xs font-medium bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">vdi-router-02 • Failover</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4" id="routes-list"></div>
+        </section>
+
+        <!-- 4. USERS VIEW -->
+        <section id="view-users" class="view-section hidden space-y-5">
+          <div class="flex items-center justify-between gap-4">
+            <p class="text-sm text-slate-500 dark:text-slate-400">Gerencie os namespaces e departamentos conectados à sua instância Headscale.</p>
+            <button onclick="openModal('modal-user')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium shadow-sm shadow-brand-600/30 shrink-0">+ Novo Usuário</button>
+          </div>
+          <div id="users-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+        </section>
+
+        <!-- 5. PRE-AUTH KEYS VIEW -->
+        <section id="view-preauth" class="view-section hidden space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p class="text-sm text-slate-500 dark:text-slate-400">Gere chaves para registrar servidores Linux ou notebooks corporativos sem login interativo.</p>
+            <button onclick="openModal('modal-preauth')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium shadow-sm shadow-brand-600/30 shrink-0">+ Gerar Chave Pre-Auth</button>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[700px]">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-[#111827]/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th class="py-3.5 px-4">Chave</th>
+                    <th class="py-3.5 px-4">Usuário</th>
+                    <th class="py-3.5 px-4">Propriedades</th>
+                    <th class="py-3.5 px-4">Expira em</th>
+                    <th class="py-3.5 px-4 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="preauth-table-body" class="divide-y divide-slate-200 dark:divide-slate-700/40 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. ACLS / HUJSON VIEW -->
+        <section id="view-acls" class="view-section hidden space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Política Zero Trust (HuJSON)</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Restringe <span class="font-mono">group:vdi-users</span> apenas às portas do Horizon VDI (443, 8443, 4172) e bloqueia movimentação lateral.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="validateAcl()" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E293B] hover:border-brand-500 text-xs font-semibold transition-colors">Validar Sintaxe</button>
+              <button onclick="saveAcl()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm shadow-brand-600/30 transition-colors">Salvar Política</button>
+            </div>
+          </div>
+
+          <div id="acl-feedback" class="hidden rounded-xl p-3 text-xs font-medium border"></div>
+
+          <div class="rounded-2xl bg-[#0B1120] border border-slate-800 overflow-hidden shadow-inner">
+            <div class="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <span>acl-policy.hujson</span>
+              <span>Headscale Policy Mode: Database</span>
+            </div>
+            <textarea id="acl-editor" spellcheck="false" class="w-full h-[420px] p-4 bg-transparent text-sky-300 font-mono text-xs sm:text-sm leading-relaxed focus:outline-none resize-y"></textarea>
+          </div>
+        </section>
+
+        <!-- 7. LOGS VIEW -->
+        <section id="view-logs" class="view-section hidden space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <input id="log-search" oninput="renderLogs()" type="text" placeholder="Filtrar eventos de auditoria..." class="w-full max-w-sm px-3.5 py-2 text-sm rounded-xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-brand-500" />
+            <span class="text-xs text-slate-500 dark:text-slate-400">Sincronizado em tempo real via SignalR</span>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[640px]">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-[#111827]/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th class="py-3 px-4">Horário</th>
+                    <th class="py-3 px-4">Categoria</th>
+                    <th class="py-3 px-4">Descrição</th>
+                    <th class="py-3 px-4">Autor</th>
+                  </tr>
+                </thead>
+                <tbody id="logs-table-body" class="divide-y divide-slate-200 dark:divide-slate-700/40 text-xs sm:text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. SETTINGS VIEW -->
+        <section id="view-settings" class="view-section hidden space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 space-y-4">
+              <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Conexão com Headscale REST API</h2>
+              <div>
+                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Base URL Interna (BFF)</label>
+                <input type="text" value="http://127.0.0.1:8080/api/v1" readonly class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#111827] border border-slate-200 dark:border-slate-700 font-mono text-xs text-slate-700 dark:text-slate-300" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Bearer API Key (Mascarada)</label>
+                <input type="password" value="hskey-admin-smartdev-9x28472910482" readonly class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#111827] border border-slate-200 dark:border-slate-700 font-mono text-xs text-slate-700 dark:text-slate-300" />
+                <p class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">Armazenada via variável de ambiente <span class="font-mono">HEADSCALE__API_KEY</span> no servidor .NET 10.</p>
+              </div>
+              <button onclick="showToast('Conexão com 127.0.0.1:8080 validada (HTTP 200 OK • 4 ms).', 'success')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">Testar Conexão API</button>
+            </div>
+
+            <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 space-y-4">
+              <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Sincronização em Tempo Real (SignalR)</h2>
+              <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700/60">
+                <div>
+                  <div class="text-xs font-semibold text-slate-900 dark:text-white">Polling automático de Nodes</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Atualiza status online/offline a cada 10s</div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Ativo</span>
+              </div>
+              <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700/60">
+                <div>
+                  <div class="text-xs font-semibold text-slate-900 dark:text-white">Autenticação da UI</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Microsoft Entra ID (OIDC) + RBAC interno</div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-500/15 text-brand-600 dark:text-brand-400">Configurado</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal: Create User -->
+  <div id="modal-user" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-semibold text-slate-900 dark:text-white">Novo Usuário / Namespace</h3>
+        <button onclick="closeModal('modal-user')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white">✕</button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Nome do namespace (sem espaços)</label>
+          <input id="new-user-name" type="text" placeholder="ex.: comercial" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-brand-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Descrição</label>
+          <input id="new-user-desc" type="text" placeholder="ex.: Equipe Comercial Remota" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-brand-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick="closeModal('modal-user')" class="px-4 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700">Cancelar</button>
+          <button onclick="createUser()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white">Criar Usuário</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Generate Pre-Auth Key -->
+  <div id="modal-preauth" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-semibold text-slate-900 dark:text-white">Gerar Chave Pre-Auth</h3>
+        <button onclick="closeModal('modal-preauth')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white">✕</button>
+      </div>
+      <div class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Usuário / Namespace</label>
+          <select id="preauth-user" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Expiração</label>
+          <select id="preauth-exp" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700">
+            <option value="24h">24 horas</option>
+            <option value="7d">7 dias</option>
+            <option value="30d" selected>30 dias</option>
+            <option value="90d">90 dias</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Tag automática</label>
+          <select id="preauth-tag" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700">
+            <option value="tag:vdi-users">tag:vdi-users</option>
+            <option value="tag:vdi-router">tag:vdi-router</option>
+            <option value="tag:app-connector">tag:app-connector</option>
+            <option value="tag:admin">tag:admin</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-5 pt-1 text-xs">
+          <label class="flex items-center gap-2 cursor-pointer"><input id="preauth-reusable" type="checkbox" class="rounded accent-brand-600" /> Reutilizável</label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="preauth-ephemeral" type="checkbox" class="rounded accent-brand-600" /> Efêmera</label>
+        </div>
+        <div class="flex justify-end gap-2 pt-3">
+          <button onclick="closeModal('modal-preauth')" class="px-4 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700">Cancelar</button>
+          <button onclick="generatePreAuthKey()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white">Gerar Chave</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script>
+    // Mock State simulating Headscale REST API data
+    const state = {
+      nodes: [
+        { id: 1, name: 'vdi-router-01', os: 'Ubuntu 26.04 LTS', user: 'ti-infra', ip: '100.64.0.10', tags: ['tag:vdi-router'], status: 'online' },
+        { id: 2, name: 'vdi-router-02', os: 'Ubuntu 26.04 LTS', user: 'ti-infra', ip: '100.64.0.11', tags: ['tag:vdi-router'], status: 'online' },
+        { id: 3, name: 'horizon-uag-gw', os: 'Linux Appliance', user: 'ti-infra', ip: '100.64.0.20', tags: ['tag:app-connector'], status: 'online' },
+        { id: 4, name: 'nb-fin-04', os: 'Windows 11 Pro', user: 'financeiro', ip: '100.64.0.42', tags: ['tag:vdi-users'], status: 'online' },
+        { id: 5, name: 'nb-sup-11', os: 'Windows 11 Pro', user: 'suporte', ip: '100.64.0.55', tags: ['tag:vdi-users'], status: 'offline' },
+        { id: 6, name: 'nb-diretoria-novo', os: 'Windows 11 Pro', user: 'diretoria', ip: '100.64.0.99', tags: ['tag:admin'], status: 'pending' },
+      ],
+      routes: [
+        { id: 1, prefix: '10.10.20.10/32', desc: 'Omnissa Horizon Connection Server / UAG', routers: 'vdi-router-01, vdi-router-02', enabled: true },
+        { id: 2, prefix: '10.10.20.0/24', desc: 'Pool VDI Windows 11 (Acesso Interno Controlado)', routers: 'vdi-router-01, vdi-router-02', enabled: true },
+        { id: 3, prefix: '10.10.30.15/32', desc: 'Portal ERP Interno (SaaS Allowlist / App Connector)', routers: 'horizon-uag-gw', enabled: false },
+      ],
+      users: [
+        { name: 'ti-infra', desc: 'Infraestrutura, Subnet Routers & Hardening', nodes: 3 },
+        { name: 'financeiro', desc: 'Analistas Financeiros (VDI Windows 11)', nodes: 1 },
+        { name: 'suporte', desc: 'Atendimento e Operações Remotas', nodes: 1 },
+        { name: 'diretoria', desc: 'Gestão Executiva & Aprovação', nodes: 1 },
+      ],
+      preauthKeys: [
+        { key: 'hskey-auth-vdi01-****9a2f', user: 'ti-infra', reusable: true, ephemeral: false, tag: 'tag:vdi-router', expires: '30 dias' },
+        { key: 'hskey-auth-fin-****4c10', user: 'financeiro', reusable: false, ephemeral: false, tag: 'tag:vdi-users', expires: '7 dias' },
+      ],
+      logs: [
+        { time: '15:14:22', cat: 'Segurança', desc: 'Dispositivo nb-diretoria-novo aguardando aprovação manual.', author: 'headscale-core' },
+        { time: '14:50:08', cat: 'Rotas HA', desc: 'Rota 10.10.20.10/32 sincronizada entre vdi-router-01 e vdi-router-02.', author: 'ti-infra' },
+        { time: '14:12:41', cat: 'ACL', desc: 'Política Zero Trust validada (portas TCP 443, TCP/UDP 8443 e 4172).', author: 'admin@smartdev.local' },
+        { time: '11:30:05', cat: 'Pre-Auth', desc: 'Chave gerada para namespace financeiro (expira em 7 dias).', author: 'admin@smartdev.local' },
+      ]
+    };
+
+    const defaultAcl = `{
+  // SmartDev Business — Política Zero Trust para Omnissa Horizon VDI
+  "groups": {
+    "group:vdi-users": ["financeiro", "suporte"],
+    "group:admins": ["ti-infra", "diretoria"]
+  },
+  "tagOwners": {
+    "tag:vdi-router": ["group:admins"],
+    "tag:vdi-users": ["group:admins"],
+    "tag:app-connector": ["group:admins"],
+    "tag:admin": ["group:admins"]
+  },
+  "acls": [
+    // Libera apenas portas do Horizon (HTTPS 443, Blast 8443, PCoIP 4172)
+    // Bloqueia movimentação lateral para o restante da LAN corporativa
+    {
+      "action": "accept",
+      "src": ["group:vdi-users", "tag:vdi-users"],
+      "dst": [
+        "10.10.20.10:443",
+        "10.10.20.10:8443",
+        "10.10.20.10:4172"
+      ]
+    },
+    // Administradores têm acesso de gerência aos Subnet Routers
+    {
+      "action": "accept",
+      "src": ["group:admins", "tag:admin"],
+      "dst": ["tag:vdi-router:22", "tag:app-connector:*"]
+    }
+  ]
+}`;
+
+    const pageTitles = {
+      dashboard: 'Visão Geral',
+      nodes: 'Máquinas / Nodes',
+      routes: 'Subnet Routers (Horizon VDI)',
+      users: 'Usuários & Namespaces',
+      preauth: 'Chaves Pre-Auth',
+      acls: 'Tags & ACLs (Editor HuJSON)',
+      logs: 'Logs & Auditoria',
+      settings: 'Configurações da API'
+    };
+
+    // Navigation
+    function navigate(viewId) {
+      document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`view-${viewId}`).classList.remove('hidden');
+      document.getElementById('page-title').textContent = pageTitles[viewId] || 'Painel';
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === viewId;
+        btn.className = active
+          ? 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold bg-brand-600 text-white shadow-sm shadow-brand-600/30 transition-colors'
+          : 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors';
+      });
+
+      // Close mobile sidebar if open
+      const sidebar = document.getElementById('sidebar');
+      if (!sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+        toggleSidebar();
+      }
+    }
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('-translate-x-full');
+      document.getElementById('mobile-backdrop').classList.toggle('hidden');
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+    }
+
+    // Toast notification
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        warning: 'bg-amber-600 text-white border-amber-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-brand-600 text-white border-brand-500'
+      };
+      const el = document.createElement('div');
+      el.className = `toast-enter pointer-events-auto rounded-xl px-4 py-3 text-xs font-medium shadow-xl border flex items-center justify-between gap-3 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100">✕</button>`;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    function addLog(cat, desc) {
+      const now = new Date();
+      const time = now.toTimeString().slice(0, 8);
+      state.logs.unshift({ time, cat, desc, author: 'admin@smartdev.local' });
+      renderLogs();
+      renderDashboard();
+    }
+
+    // Render Dashboard
+    function renderDashboard() {
+      const total = state.nodes.length;
+      const online = state.nodes.filter(n => n.status === 'online').length;
+      const offline = state.nodes.filter(n => n.status === 'offline').length;
+      const pending = state.nodes.filter(n => n.status === 'pending').length;
+
+      document.getElementById('kpi-total-nodes').textContent = total;
+      document.getElementById('kpi-nodes-breakdown').textContent = `${online} online • ${offline} offline • ${pending} pendente`;
+      document.getElementById('kpi-pending-count').textContent = pending;
+      document.getElementById('kpi-users-count').textContent = state.users.length;
+      const badge = document.getElementById('sidebar-pending-badge');
+      badge.textContent = pending;
+      badge.style.display = pending > 0 ? 'inline-block' : 'none';
+
+      const list = document.getElementById('dashboard-activity-list');
+      list.innerHTML = state.logs.slice(0, 5).map(l => `
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#111827]/70 border border-slate-200 dark:border-slate-700/50">
+          <div class="flex items-center justify-between text-[11px] mb-1">
+            <span class="font-semibold text-brand-600 dark:text-brand-400">${l.cat}</span>
+            <span class="font-mono text-slate-400">${l.time}</span>
+          </div>
+          <p class="text-xs text-slate-700 dark:text-slate-300">${l.desc}</p>
+        </div>
+      `).join('');
+    }
+
+    // Render Nodes
+    function setNodeFilter(status) {
+      document.getElementById('node-status-filter').value = status;
+      renderNodes();
+    }
+
+    function renderNodes() {
+      const q = document.getElementById('node-search').value.toLowerCase();
+      const st = document.getElementById('node-status-filter').value;
+      const tg = document.getElementById('node-tag-filter').value;
+
+      const filtered = state.nodes.filter(n => {
+        const matchQ = n.name.toLowerCase().includes(q) || n.ip.includes(q) || n.user.toLowerCase().includes(q);
+        const matchS = st === 'all' || n.status === st;
+        const matchT = tg === 'all' || n.tags.includes(tg);
+        return matchQ && matchS && matchT;
+      });
+
+      const tbody = document.getElementById('nodes-table-body');
+      tbody.innerHTML = filtered.map(n => {
+        const statusBadge = n.status === 'online'
+          ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Online</span>'
+          : n.status === 'pending'
+          ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Pendente</span>'
+          : '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-500/15 text-slate-600 dark:text-slate-400"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Offline</span>';
+
+        return `
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+            <td class="py-3.5 px-4">
+              <div class="font-semibold text-slate-900 dark:text-white">${n.name}</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400">${n.os}</div>
+            </td>
+            <td class="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-mono text-xs">${n.user}</td>
+            <td class="py-3.5 px-4 font-mono text-xs text-slate-700 dark:text-slate-200">${n.ip}</td>
+            <td class="py-3.5 px-4">${n.tags.map(t => `<span class="px-2 py-0.5 rounded-md bg-brand-500/10 text-brand-600 dark:text-brand-400 border border-brand-500/20 font-mono text-[11px]">${t}</span>`).join(' ')}</td>
+            <td class="py-3.5 px-4">${statusBadge}</td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-1">
+              ${n.status === 'pending' ? `<button onclick="approveNode(${n.id})" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Aprovar</button>` : ''}
+              <button onclick="expireNode(${n.id})" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-amber-500 text-xs text-slate-600 dark:text-slate-300">Expirar</button>
+              <button onclick="removeNode(${n.id})" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-rose-500 hover:text-rose-500 text-xs text-slate-600 dark:text-slate-300">Remover</button>
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="6" class="py-8 text-center text-sm text-slate-500">Nenhuma máquina encontrada.</td></tr>`;
+    }
+
+    function approveNode(id) {
+      const node = state.nodes.find(n => n.id === id);
+      if (!node) return;
+      node.status = 'online';
+      renderNodes();
+      addLog('Aprovação', `Dispositivo ${node.name} aprovado na tailnet.`);
+      showToast(`Dispositivo "${node.name}" aprovado com sucesso!`, 'success');
+    }
+
+    function expireNode(id) {
+      const node = state.nodes.find(n => n.id === id);
+      if (!node) return;
+      node.status = 'offline';
+      renderNodes();
+      addLog('Expiração', `Chave do dispositivo ${node.name} expirada manualmente.`);
+      showToast(`Chave de "${node.name}" expirada. Reautenticação exigida.`, 'warning');
+    }
+
+    function removeNode(id) {
+      const node = state.nodes.find(n => n.id === id);
+      if (!node) return;
+      state.nodes = state.nodes.filter(n => n.id !== id);
+      renderNodes();
+      addLog('Remoção', `Dispositivo ${node.name} removido da rede.`);
+      showToast(`Dispositivo "${node.name}" removido.`, 'error');
+    }
+
+    // Render Routes
+    function renderRoutes() {
+      const container = document.getElementById('routes-list');
+      container.innerHTML = state.routes.map(r => `
+        <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2.5">
+              <span class="font-mono text-sm font-bold text-slate-900 dark:text-white">${r.prefix}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.enabled ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-500/15 text-slate-500'}">${r.enabled ? 'Aprovada' : 'Desativada'}</span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">${r.desc}</p>
+            <p class="text-[11px] text-slate-400 mt-1 font-mono">Anunciada por: ${r.routers}</p>
+          </div>
+          <button onclick="toggleRoute(${r.id})" class="px-4 py-2 rounded-xl text-xs font-semibold transition-colors shrink-0 ${r.enabled ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-rose-500/15 hover:text-rose-500' : 'bg-brand-600 hover:bg-brand-700 text-white'}">
+            ${r.enabled ? 'Desativar Rota' : 'Aprovar Rota'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function toggleRoute(id) {
+      const r = state.routes.find(x => x.id === id);
+      if (!r) return;
+      r.enabled = !r.enabled;
+      renderRoutes();
+      addLog('Subnet Router', `Rota ${r.prefix} ${r.enabled ? 'aprovada' : 'desativada'}.`);
+      showToast(`Rota ${r.prefix} ${r.enabled ? 'ativada' : 'desativada'}!`, r.enabled ? 'success' : 'warning');
+    }
+
+    // Render Users
+    function renderUsers() {
+      const grid = document.getElementById('users-grid');
+      grid.innerHTML = state.users.map(u => `
+        <div class="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700/60 p-5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-mono text-sm font-bold text-brand-600 dark:text-brand-400">${u.name}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${u.nodes} node(s)</span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">${u.desc}</p>
+        </div>
+      `).join('');
+
+      const sel = document.getElementById('preauth-user');
+      sel.innerHTML = state.users.map(u => `<option value="${u.name}">${u.name}</option>`).join('');
+    }
+
+    function createUser() {
+      const name = document.getElementById('new-user-name').value.trim().toLowerCase().replace(/\s+/g, '-');
+      const desc = document.getElementById('new-user-desc').value.trim() || 'Namespace corporativo';
+      if (!name) return showToast('Informe um nome válido para o usuário.', 'warning');
+      state.users.push({ name, desc, nodes: 0 });
+      document.getElementById('new-user-name').value = '';
+      document.getElementById('new-user-desc').value = '';
+      closeModal('modal-user');
+      renderUsers();
+      renderDashboard();
+      addLog('Usuários', `Novo namespace "${name}" criado.`);
+      showToast(`Usuário "${name}" criado com sucesso!`, 'success');
+    }
+
+    // Render Pre-Auth Keys
+    function renderPreAuth() {
+      const tbody = document.getElementById('preauth-table-body');
+      tbody.innerHTML = state.preauthKeys.map((k, i) => `
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+          <td class="py-3.5 px-4 font-mono text-xs text-slate-900 dark:text-white">${k.key}</td>
+          <td class="py-3.5 px-4 font-mono text-xs text-slate-600 dark:text-slate-300">${k.user}</td>
+          <td class="py-3.5 px-4 text-xs space-x-1">
+            <span class="px-2 py-0.5 rounded bg-brand-500/10 text-brand-600 dark:text-brand-400 font-mono text-[11px]">${k.tag}</span>
+            ${k.reusable ? '<span class="px-2 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[11px]">Reutilizável</span>' : ''}
+            ${k.ephemeral ? '<span class="px-2 py-0.5 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[11px]">Efêmera</span>' : ''}
+          </td>
+          <td class="py-3.5 px-4 text-xs text-slate-500">${k.expires}</td>
+          <td class="py-3.5 px-4 text-right space-x-1">
+            <button onclick="copyKey('${k.key}')" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs hover:border-brand-500">Copiar</button>
+            <button onclick="revokeKey(${i})" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs hover:border-rose-500 hover:text-rose-500">Revogar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function generatePreAuthKey() {
+      const user = document.getElementById('preauth-user').value;
+      const exp = document.getElementById('preauth-exp').value;
+      const tag = document.getElementById('preauth-tag').value;
+      const reusable = document.getElementById('preauth-reusable').checked;
+      const ephemeral = document.getElementById('preauth-ephemeral').checked;
+      const rand = Math.random().toString(16).slice(2, 6);
+      const key = `hskey-auth-${user.slice(0,3)}-****${rand}`;
+
+      state.preauthKeys.unshift({ key, user, reusable, ephemeral, tag, expires: exp });
+      closeModal('modal-preauth');
+      renderPreAuth();
+      addLog('Pre-Auth', `Nova chave gerada para ${user} (${tag}, expira em ${exp}).`);
+      showToast(`Chave Pre-Auth gerada para "${user}"!`, 'success');
+    }
+
+    function copyKey(key) {
+      const ta = document.createElement('textarea');
+      ta.value = key;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Chave copiada para a área de transferência.', 'info');
+    }
+
+    function revokeKey(index) {
+      const removed = state.preauthKeys.splice(index, 1)[0];
+      renderPreAuth();
+      addLog('Pre-Auth', `Chave ${removed.key} revogada.`);
+      showToast('Chave Pre-Auth revogada.', 'warning');
+    }
+
+    // ACL Validation
+    function validateAcl() {
+      const text = document.getElementById('acl-editor').value;
+      const fb = document.getElementById('acl-feedback');
+      fb.classList.remove('hidden');
+      try {
+        // Strip single-line comments to simulate HuJSON check
+        const stripped = text.replace(/\/\/.*$/gm, '');
+        JSON.parse(stripped);
+        fb.className = 'rounded-xl p-3 text-xs font-medium border bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400';
+        fb.textContent = '✓ Sintaxe HuJSON válida! Nenhuma inconsistência encontrada nas regras Zero Trust.';
+        showToast('Política ACL validada com sucesso.', 'success');
+      } catch (err) {
+        fb.className = 'rounded-xl p-3 text-xs font-medium border bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-400';
+        fb.textContent = `✕ Erro de sintaxe: ${err.message}`;
+        showToast('Erro de sintaxe detectado na política ACL.', 'error');
+      }
+    }
+
+    function saveAcl() {
+      validateAcl();
+      if (!document.getElementById('acl-feedback').textContent.startsWith('✕')) {
+        addLog('ACL', 'Política HuJSON salva e aplicada na API do Headscale.');
+        showToast('Política ACL salva e distribuída para os nós!', 'success');
+      }
+    }
+
+    // Logs
+    function renderLogs() {
+      const q = (document.getElementById('log-search')?.value || '').toLowerCase();
+      const tbody = document.getElementById('logs-table-body');
+      tbody.innerHTML = state.logs
+        .filter(l => l.desc.toLowerCase().includes(q) || l.cat.toLowerCase().includes(q) || l.author.toLowerCase().includes(q))
+        .map(l => `
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+            <td class="py-3 px-4 font-mono text-slate-500">${l.time}</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-brand-500/10 text-brand-600 dark:text-brand-400 text-[11px] font-semibold">${l.cat}</span></td>
+            <td class="py-3 px-4 text-slate-700 dark:text-slate-200">${l.desc}</td>
+            <td class="py-3 px-4 font-mono text-slate-500">${l.author}</td>
+          </tr>
+        `).join('');
+    }
+
+    // Modals
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // Initialize
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('acl-editor').value = defaultAcl;
+      navigate('dashboard');
+      renderDashboard();
+      renderNodes();
+      renderRoutes();
+      renderUsers();
+      renderPreAuth();
+      renderLogs();
+    });
+  </script>
+</body>
+</html>

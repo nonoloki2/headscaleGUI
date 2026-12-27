@@ -1,0 +1,146 @@
+@implements IAsyncDisposable
+@inject HeadscaleClient Api
+@inject PanelKeyRotation Security
+
+<details class="notifications" @key="menuVersion">
+    <summary class="icon-button notification-toggle" title="Notificações"
+             aria-label="@(alerts.Count == 0 ? "Notificações" : $"Notificações, {alerts.Count} alertas")">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" />
+        </svg>
+        @if (alerts.Count != 0) { <span class="notification-count" aria-hidden="true">@alerts.Count</span> }
+    </summary>
+    <section class="notification-menu panel" aria-label="Notificações do painel">
+        <div class="panel-heading">
+            <h2>Notificações</h2>
+            <button class="button" disabled="@refreshing" @onclick="Refresh">Atualizar</button>
+        </div>
+        <div aria-live="polite">
+            @if (alerts.Count == 0)
+            {
+                <p class="empty">@(loaded ? "Nenhum alerta ativo." : "Consultando o Headscale…")</p>
+            }
+            @foreach (var alert in alerts)
+            {
+                <a class="notification-item" href="@alert.Link" @onclick="Close">
+                    <span class="notification-indicator @(alert.Critical ? "critical" : "")" aria-hidden="true"></span>
+                    <span><strong>@alert.Title</strong><small>@alert.Detail</small></span>
+                    <span aria-hidden="true">→</span>
+                </a>
+            }
+        </div>
+    </section>
+</details>
+
+@code {
+    private sealed record Alert(string Title, string Detail, string Link, bool Critical = false);
+
+    private readonly CancellationTokenSource disposal = new();
+    private IReadOnlyList<Alert> alerts = [];
+    private Task? polling;
+    private int menuVersion;
+    private bool refreshing;
+    private bool refreshAgain;
+    private bool loaded;
+    private bool disposed;
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            Security.Changed += SecurityChanged;
+            polling = Poll(disposal.Token);
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task Poll(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
+        try
+        {
+            do { await InvokeAsync(Refresh); }
+            while (await timer.WaitForNextTickAsync(cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    }
+
+    private void SecurityChanged() => _ = InvokeAsync(Refresh);
+    private void Close() => menuVersion++;
+
+    private async Task Refresh()
+    {
+        if (disposed)
+            return;
+        if (refreshing)
+        {
+            refreshAgain = true;
+            return;
+        }
+        refreshing = true;
+        StateHasChanged();
+        try
+        {
+            do
+            {
+                refreshAgain = false;
+                alerts = await GetAlerts();
+                loaded = true;
+            }
+            while (refreshAgain && !disposed);
+        }
+        finally
+        {
+            refreshing = false;
+            if (!disposed) StateHasChanged();
+        }
+    }
+
+    private async Task<IReadOnlyList<Alert>> GetAlerts()
+    {
+        var result = new List<Alert>();
+        var keyStatus = await Security.Status();
+        var now = DateTimeOffset.UtcNow;
+
+        if (keyStatus.Problem is { } problem)
+            result.Add(new("Conexão administrativa precisa de atenção", problem, "/settings/security", true));
+        else if (keyStatus.Expiration is { } expires && keyStatus.HasAlert)
+        {
+            var days = Math.Max(0, (int)Math.Ceiling((expires - now).TotalDays));
+            var remaining = days == 1 ? "em 1 dia." : $"em {days} dias.";
+            result.Add(new("Chave administrativa do painel", expires <= now ? "Chave expirada." :
+                (expires - now).TotalHours < 24 ? "Expira nas próximas 24 horas." : $"Expira {remaining}", "/settings/security", days <= 3));
+        }
+
+        if (!Api.Configured && !Api.Demo)
+            return result;
+
+        Machine[] machines;
+        try { machines = await Api.Machines(); }
+        catch (HeadscaleException error)
+        {
+            if (keyStatus.Problem is null)
+                result.Add(new("Falha ao consultar dispositivos", error.Message, "/settings/general", true));
+            return result;
+        }
+
+        var expiring = machines.Count(machine => machine.Expires && machine.Expiry > now && machine.Expiry <= now.AddDays(7));
+        if (expiring > 0)
+            result.Add(new("Dispositivos prestes a expirar", $"{expiring} com vencimento nos próximos 7 dias.", "/machines?status=expiring"));
+
+        var routes = machines.Sum(machine => machine.AvailableRoutes.Except(machine.ApprovedRoutes).Count());
+        if (routes > 0)
+            result.Add(new("Rotas aguardando aprovação", $"{routes} anúncios ainda precisam de revisão.", "/services?pending=true"));
+
+        return result;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        Security.Changed -= SecurityChanged;
+        disposal.Cancel();
+        if (polling is not null) await polling;
+        disposal.Dispose();
+    }
+}

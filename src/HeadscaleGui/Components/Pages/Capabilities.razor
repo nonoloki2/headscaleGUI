@@ -1,0 +1,34 @@
+@page "/dns"
+@page "/apps"
+@page "/settings/rbac"
+@inject NavigationManager Navigation
+<PageTitle>@Title · Headscale</PageTitle>
+<div class="page-heading"><div><h1>@Title</h1></div></div>
+<section class="panel section">
+    @switch (Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0].TrimEnd('/').ToLowerInvariant())
+    {
+        case "dns":
+            <h2>Configuração no servidor</h2>
+            <p>Use a seção <code>dns</code> do <code>config.yaml</code> do Headscale 0.29.9 para definir o domínio-base, o MagicDNS, os resolvedores globais e o Split DNS.</p>
+            <a href="https://github.com/juanfont/headscale/blob/v0.29.9/config-example.yaml">Ver configuração do Headscale</a>
+            break;
+        case "apps":
+            <h2>Conectores de aplicativos</h2>
+            <p>Módulo previsto no blueprint. A versão 0.29.9 oferece rotas de sub-rede e encaminhamento DNS por domínio.</p>
+            <a class="button" href="/services">Abrir rotas e saída</a>
+            break;
+        default:
+            <h2>Sessão local</h2>
+            <p>O painel escuta em loopback. Autenticação de administradores e papéis de operador e auditor estão previstos para uma próxima etapa.</p>
+            break;
+    }
+</section>
+
+@code {
+    private string Title => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0].TrimEnd('/').ToLowerInvariant() switch
+    {
+        "dns" => "DNS",
+        "apps" => "Aplicativos",
+        _ => "Acesso ao painel"
+    };
+}

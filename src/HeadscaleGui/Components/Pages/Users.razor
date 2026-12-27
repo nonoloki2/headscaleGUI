@@ -1,0 +1,103 @@
+@page "/users"
+@inherits ConsolePage
+<PageTitle>Usuários · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Usuários</h1><p>Gerencie as contas da rede e consulte os dispositivos associados.</p></div>
+    <button class="button" disabled="@(Busy || Api.Demo)" @onclick="StartCreate">＋ Novo usuário</button>
+</div>
+<Feedback Error="@Error" Notice="@Notice" Busy="@Busy" />
+@if (editing)
+{
+    <form class="panel section" @onsubmit="Save" @onsubmit:preventDefault>
+        <h2>@(editId is null ? "Novo usuário" : "Renomear usuário")</h2>
+        <div class="form-grid">
+            <label class="field">Usuário <input required maxlength="63" @bind="name" /></label>
+            @if (editId is null)
+            {
+                <label class="field">Nome de exibição <input @bind="displayName" /></label>
+                <label class="field">E-mail <input type="email" @bind="email" /></label>
+            }
+        </div>
+        <button class="button primary" disabled="@Busy">Salvar</button>
+        <button type="button" class="button" @onclick="() => editing = false">Cancelar</button>
+    </form>
+}
+<div class="panel">
+    <div class="toolbar">
+        <input placeholder="Buscar usuário" aria-label="Filtrar usuários" @bind="filter" @bind:event="oninput" />
+        <button class="button" @onclick="Refresh" disabled="@Busy">Atualizar</button>
+    </div>
+    @if (users is not null)
+    {
+        <div class="table-wrap"><table>
+            <thead><tr><th>Usuário</th><th>E-mail</th><th>Dispositivos</th><th>Ações</th></tr></thead>
+            <tbody>
+            @foreach (var user in users.Where(user => Match(filter, user.Name, user.DisplayName, user.Email)))
+            {
+                <tr><td><strong>@user.Name</strong><small>@user.DisplayName</small></td><td>@user.Email</td>
+                    <td><a href="@($"/machines?userId={Uri.EscapeDataString(user.Id)}")">@devices.Count(node => node.User?.Id == user.Id)</a></td>
+                    <td>
+                        <button class="button" disabled="@(Busy || Api.Demo)" @onclick="() => StartRename(user)">Renomear</button>
+                        <button class="button danger" disabled="@(Busy || Api.Demo)" @onclick="() => Remove(user)">Remover</button>
+                    </td></tr>
+            }
+            </tbody>
+        </table></div>
+        @if (!users.Any(user => Match(filter, user.Name, user.DisplayName, user.Email)))
+        { <p class="empty">Nenhum usuário encontrado.</p> }
+    }
+</div>
+@code {
+    private Account[]? users;
+    private Machine[] devices = [];
+    private bool editing;
+    private string? editId;
+    private string name = "";
+    private string displayName = "";
+    private string email = "";
+    private string filter = "";
+
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(Load);
+    private async Task Load()
+    {
+        var accounts = Api.Users();
+        var machines = Api.Machines();
+        await Task.WhenAll(accounts, machines);
+        users = await accounts;
+        devices = await machines;
+    }
+
+    private void StartCreate()
+    {
+        editId = null;
+        name = displayName = email = "";
+        editing = true;
+    }
+
+    private void StartRename(Account user)
+    {
+        editId = user.Id;
+        name = user.Name;
+        editing = true;
+    }
+
+    private async Task Save()
+    {
+        var username = name.Trim();
+        await Run(() => editId is null ? Api.CreateUser(username, displayName.Trim(), email.Trim()) : Api.RenameUser(editId, username),
+            editId is null ? "Usuário criado" : $"Usuário renomeado ({editId})");
+        if (Notice is not null)
+        {
+            editing = false;
+            await Run(Load, preserveNotice: true);
+        }
+    }
+
+    private async Task Remove(Account user)
+    {
+        await Run(() => Api.DeleteUser(user.Id), $"Usuário removido ({user.Id})", $"Remover o usuário {user.Name}?");
+        if (Notice is not null)
+            await Run(Load, preserveNotice: true);
+    }
+}
