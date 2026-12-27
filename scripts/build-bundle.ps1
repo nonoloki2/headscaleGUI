@@ -7,7 +7,7 @@ if (!$OutputDirectory) { $OutputDirectory = Join-Path $repo 'dist' }
 $work = Join-Path ([IO.Path]::GetTempPath()) ('headscale-gui-build-' + [guid]::NewGuid())
 $publish = Join-Path $work 'publish'
 $archive = Join-Path $work 'payload.tar.gz'
-$name = 'HeadscaleGUI-AlmaLinux10.bundle'
+$name = 'HeadscaleGUI-Linux.bundle'
 
 try {
     [void][IO.Directory]::CreateDirectory($work)
@@ -23,7 +23,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao empacotar o painel.' }
 
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    $header = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'almalinux-installer.sh'))
+    $header = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'installer.sh'))
     $header = $header.Replace('__PAYLOAD_SHA256__', $hash).Replace("`r`n", "`n").TrimEnd() + "`n"
 
     $folder = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory))

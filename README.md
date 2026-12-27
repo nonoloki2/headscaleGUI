@@ -13,30 +13,30 @@ dotnet run --project src/HeadscaleGui
 
 Abra [localhost:5164](http://localhost:5164). A demonstração usa dados fictícios e aceita apenas consultas.
 
-## Instalar no AlmaLinux 10
+## Instalar em qualquer distribuição Linux
 
-O instalador **HeadscaleGUI-AlmaLinux10.bundle** tem um assistente de terminal. Ele contém o painel publicado, instala o runtime ASP.NET Core 10 pelo AppStream e configura os serviços systemd. O servidor deve ter acesso à internet e usar x86_64 ou aarch64. Use uma versão atualizada do AlmaLinux 10 com o pacote `aspnetcore-runtime-10.0` disponível.
+O instalador **HeadscaleGUI-Linux.bundle** tem um assistente de terminal. Ele contém o painel publicado, baixa as dependências pelo gerenciador de pacotes da própria distribuição (apt, dnf, yum, zypper ou pacman) e configura os serviços systemd. É um instalador só: o mesmo arquivo serve para Ubuntu, Debian, AlmaLinux, Red Hat, Fedora, openSUSE e Arch. O runtime ASP.NET Core 10 vem do repositório da distribuição; se ela ainda não o tiver, o instalador usa o instalador oficial da Microsoft, que confere o checksum. Exige systemd e um terminal interativo. O servidor deve ter acesso à internet e usar x86_64 ou aarch64. Use uma versão atualizada do AlmaLinux 10 com o pacote `aspnetcore-runtime-10.0` disponível.
 
 ### Preparar e transferir o bundle
 
 Para gerar o arquivo no PowerShell na raiz do repositório, com .NET SDK 10 e `tar` instalados:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/build-almalinux-bundle.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/build-bundle.ps1
 ```
 
 O script escreve o bundle e seu SHA-256 em `dist/`. Copie ambos para o servidor:
 
 ```powershell
-scp dist/HeadscaleGUI-AlmaLinux10.bundle dist/HeadscaleGUI-AlmaLinux10.bundle.sha256 USUARIO@SERVIDOR:
+scp dist/HeadscaleGUI-Linux.bundle dist/HeadscaleGUI-Linux.bundle.sha256 USUARIO@SERVIDOR:
 ```
 
 ### Executar no servidor
 
 ```bash
-sha256sum -c HeadscaleGUI-AlmaLinux10.bundle.sha256
-bash HeadscaleGUI-AlmaLinux10.bundle --verify
-sudo bash HeadscaleGUI-AlmaLinux10.bundle --console
+sha256sum -c HeadscaleGUI-Linux.bundle.sha256
+bash HeadscaleGUI-Linux.bundle --verify
+sudo bash HeadscaleGUI-Linux.bundle --console
 ```
 
 - **Instalação nova**. Informe o domínio e escolha entre o Let's Encrypt automático e um certificado PEM próprio. Com Let's Encrypt, o Headscale emite e renova o certificado pelo desafio TLS-ALPN-01. O DNS público precisa apontar para o servidor, o domínio também precisa resolver a partir dele e a porta TCP 443 precisa chegar diretamente ao Headscale. O assistente instala o Headscale 0.29.9 com SQLite, gera a chave administrativa de 90 dias e inicia com uma política que nega tráfego entre dispositivos. O firewall permanece sob controle do administrador. [TLS no Headscale](https://headscale.net/0.29.5/ref/tls/)
@@ -44,7 +44,7 @@ sudo bash HeadscaleGUI-AlmaLinux10.bundle --console
 
 ### Infisical (opcional)
 
-Se escolher o Infisical, informe a URL HTTPS, o ID do projeto, o ambiente, a pasta, o nome do segredo e as credenciais de uma identidade de máquina com Universal Auth. Crie a pasta no Infisical antes da instalação. A identidade precisa de leitura e edição para renovar pelo painel. Conceda também criação na pasta se o instalador for cadastrar um segredo novo. O assistente cria e relê o segredo para validar a gravação. Se o nome já existir, escolha reutilizar a chave existente no modo **Headscale existente** ou use um nome novo. [Universal Auth](https://infisical.com/docs/api-reference/endpoints/universal-auth/login) · [API de segredos](https://infisical.com/docs/api-reference/endpoints/secrets/create)
+Se escolher o Infisical, o assistente pode preparar tudo sozinho. Informe a URL HTTPS, o ambiente, a pasta e o nome do segredo, mais as credenciais (Universal Auth) de uma **identidade de instalação**. Para um projeto novo, deixe o ID do projeto em branco e dê um nome. O assistente cria o projeto, o ambiente se faltar, a pasta e as subpastas, e uma **identidade exclusiva do painel** com um papel restrito: ler, criar e renovar somente o segredo naquela pasta e ambiente. Só essa identidade fica gravada no servidor. Papéis restritos por pasta exigem o plano Enterprise do Infisical; sem ele, em um projeto novo o assistente usa o papel `member`, que fica limitado a esse projeto exclusivo, e em um projeto existente ele recusa em vez de dar acesso amplo. A identidade de instalação é usada apenas durante a instalação e nunca é gravada. Ela precisa de permissão para criar projetos e identidades na organização; para um projeto existente, informe também o ID da organização e conceda permissão de criar pastas e papéis no projeto. Se preferir preparar o Infisical à mão, responda não à criação automática, crie a pasta antes e use uma identidade com leitura e edição (e criação, se o instalador for cadastrar um segredo novo). O assistente cria e relê o segredo para validar a gravação. Se o nome já existir, escolha reutilizar a chave existente no modo **Headscale existente** ou use um nome novo. Os caminhos da API vêm da documentação do Infisical e foram testados com um Infisical simulado (`python3 -m unittest scripts/test_infisical.py`) e com um Infisical auto-hospedado real (versão 0.167): projeto, pastas, identidade, criação, releitura e renovação do segredo funcionaram, e a identidade do painel recebeu 403 ao tentar criar projetos ou identidades. O Infisical Cloud e o plano Enterprise não foram testados. [Universal Auth](https://infisical.com/docs/api-reference/endpoints/universal-auth/login) · [API de segredos](https://infisical.com/docs/api-reference/endpoints/secrets/create)
 
 Com o cofre, o serviço busca a chave do Headscale ao iniciar. O servidor guarda somente a configuração e a credencial de acesso ao cofre em `/etc/headscale-gui/infisical.json`, arquivo root de modo 0600 entregue ao serviço via `LoadCredential` do systemd. A inicialização depende da disponibilidade do Infisical. Sem o cofre, o instalador guarda a chave em `/var/lib/headscale-gui/api-key`, de modo 0600 e pertencente ao usuário de serviço dedicado.
 

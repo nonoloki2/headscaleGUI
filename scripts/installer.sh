@@ -42,16 +42,90 @@ extract_bundle() {
 }
 
 check_platform() {
-    (( EUID == 0 )) || die 'Execute com sudo bash HeadscaleGUI-AlmaLinux10.bundle --console.'
-    [[ -t 0 && -d /run/systemd/system && -r /etc/os-release ]] ||
-        die 'É necessário um terminal interativo num servidor AlmaLinux 10 com systemd.'
-    . /etc/os-release
-    [[ $ID == almalinux && ${VERSION_ID%%.*} == 10 ]] || die 'Este instalador é para AlmaLinux 10.'
+    (( EUID == 0 )) || die "Execute com sudo bash $(basename "$0") --console."
+    [[ -t 0 && -d /run/systemd/system ]] ||
+        die 'É necessário um terminal interativo num servidor Linux com systemd.'
+    detect_package_manager
     case "$(uname -m)" in
         x86_64) arch=amd64; hash=b40becb5d94675a05fa7ec11a5ccd0c5c92ecaf03aee80afd3b0c05ef1cfe746 ;;
         aarch64) arch=arm64; hash=06a6bd3a64847786bac16c1ee27a9fbd77e9bdeae2341c53b076e32acf30cea9 ;;
         *) die 'Arquiteturas suportadas: x86_64 e aarch64.' ;;
     esac
+}
+
+# One installer for every distribution: it finds the package manager and installs what is missing,
+# the same way the VMware Workstation installer does. Nothing here is tied to a single distro.
+detect_package_manager() {
+    local name=desconhecida
+    if [[ -r /etc/os-release ]]; then name=$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-$ID}"); fi
+    if command -v apt-get >/dev/null; then pm=apt
+    elif command -v dnf >/dev/null; then pm=dnf
+    elif command -v yum >/dev/null; then pm=yum
+    elif command -v zypper >/dev/null; then pm=zypper
+    elif command -v pacman >/dev/null; then pm=pacman
+    else die "Não encontrei um gerenciador de pacotes conhecido (apt, dnf, yum, zypper ou pacman) em $name."
+    fi
+    printf 'Sistema: %s · pacotes: %s\n' "$name" "$pm"
+}
+
+pkg_refresh() {
+    case $pm in
+        apt) DEBIAN_FRONTEND=noninteractive apt-get update -qq ;;
+        zypper) zypper --non-interactive refresh ;;
+        pacman) pacman -Sy --noconfirm ;;
+        *) : ;;
+    esac
+}
+
+# Installs packages; the names are the same on every distro except where the case below says otherwise.
+pkg_install() {
+    case $pm in
+        apt) DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
+        dnf) dnf -y install "$@" ;;
+        yum) yum -y install "$@" ;;
+        zypper) zypper --non-interactive install "$@" ;;
+        pacman) pacman -S --noconfirm --needed "$@" ;;
+    esac
+}
+
+pkg_name() {
+    case "$1:$pm" in
+        python3:pacman) printf python ;;
+        dotnet:pacman) printf aspnet-runtime ;;
+        dotnet:*) printf aspnetcore-runtime-10.0 ;;
+        icu:apt) printf 'libicu[0-9]*' ;;
+        icu:pacman) printf icu ;;
+        icu:*) printf libicu ;;
+        ssl:apt) printf 'libssl[0-9]*' ;;
+        ssl:dnf|ssl:yum) printf openssl-libs ;;
+        ssl:zypper) printf libopenssl3 ;;
+        ssl:pacman) printf openssl ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+have_aspnet10() { dotnet --list-runtimes 2>/dev/null | grep -q '^Microsoft\.AspNetCore\.App 10\.'; }
+
+ensure_tool() {
+    command -v "$1" >/dev/null || pkg_install "$(pkg_name "$1")"
+}
+
+ensure_dotnet() {
+    if ! have_aspnet10; then
+        # 1) The distribution's own package, when it already ships .NET 10.
+        pkg_install "$(pkg_name dotnet)" >/dev/null 2>&1 || true
+    fi
+    if ! have_aspnet10; then
+        # 2) Microsoft's official installer, which works on any distribution. It checks the runtime's checksum.
+        printf 'O repositório da distribuição não tem o ASP.NET Core 10. Baixando do site oficial da Microsoft.\n'
+        pkg_install ca-certificates "$(pkg_name icu)" "$(pkg_name ssl)" >/dev/null 2>&1 || true
+        curl --silent --show-error --fail --location --retry 2 https://dot.net/v1/dotnet-install.sh -o "$work/dotnet-install.sh"
+        bash "$work/dotnet-install.sh" --runtime aspnetcore --channel 10.0 --install-dir /usr/share/dotnet --no-path
+        ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
+    fi
+    have_aspnet10 || die 'Não consegui instalar o ASP.NET Core 10. Confira a internet e as bibliotecas ICU e OpenSSL.'
+    # The service unit starts /usr/bin/dotnet on every distribution.
+    [[ -x /usr/bin/dotnet ]] || ln -s "$(readlink -f "$(command -v dotnet)")" /usr/bin/dotnet
 }
 
 check_free_port() {
@@ -94,22 +168,54 @@ prompt_vault() {
     vault_url=${vault_url:-https://app.infisical.com}
     vault_url=${vault_url%/}
     [[ $vault_url =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] || die 'Informe a URL HTTPS do Infisical sem caminho.'
-    read -r -p 'Project ID: ' vault_project
+    if [[ $mode == 2 ]]; then
+        read -r -p 'Usar a chave já cadastrada em um segredo existente? [s/N] ' answer
+        if [[ $answer == [sS] ]]; then reuse_vault=1; fi
+    fi
+    if [[ $reuse_vault == 0 ]]; then
+        read -r -p 'Criar o projeto, as pastas e a identidade do painel no Infisical automaticamente? [S/n] ' answer
+        [[ $answer == [nN] ]] || vault_auto=1
+    fi
+    if [[ $vault_auto == 1 ]]; then
+        read -r -p 'ID de um projeto existente (vazio = criar um projeto novo): ' vault_project
+        if [[ -z $vault_project ]]; then
+            read -r -p 'Nome do novo projeto [Headscale]: ' vault_project_name
+            vault_project_name=${vault_project_name:-Headscale}
+        fi
+    else
+        read -r -p 'Project ID: ' vault_project
+    fi
     read -r -p 'Slug do ambiente [prod]: ' vault_env
     vault_env=${vault_env:-prod}
-    read -r -p 'Pasta do segredo [/]: ' vault_path
-    vault_path=${vault_path:-/}
+    if [[ $vault_auto == 1 ]]; then
+        read -r -p 'Pasta do segredo (criada se não existir) [/headscale]: ' vault_path
+        vault_path=${vault_path:-/headscale}
+    else
+        read -r -p 'Pasta do segredo [/]: ' vault_path
+        vault_path=${vault_path:-/}
+    fi
     read -r -p 'Nome do segredo [HEADSCALE_API_KEY]: ' vault_name
     vault_name=${vault_name:-HEADSCALE_API_KEY}
-    [[ $vault_project =~ ^[A-Za-z0-9-]+$ && $vault_env =~ ^[A-Za-z0-9_-]+$ &&
-        $vault_path == /* && $vault_name =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || die 'Localização do segredo inválida.'
-    read -r -p 'Universal Auth Client ID: ' vault_id
+    [[ $vault_env =~ ^[A-Za-z0-9_-]+$ && $vault_path == /* && $vault_name =~ ^[A-Za-z_][A-Za-z0-9_-]*$ &&
+        $vault_project =~ ^[A-Za-z0-9-]*$ && $vault_project_name =~ ^([A-Za-z0-9][A-Za-z0-9\ ._-]{0,63})?$ ]] ||
+        die 'Localização do segredo inválida.'
+    [[ $vault_auto == 1 || -n $vault_project ]] || die 'Informe o Project ID.'
+    if [[ $vault_auto == 1 ]]; then
+        printf 'A identidade abaixo só é usada agora. Ela precisa poder criar projetos e identidades; não fica gravada no servidor.\n'
+        read -r -p 'Client ID da identidade de instalação (Universal Auth): ' vault_id
+    else
+        read -r -p 'Universal Auth Client ID: ' vault_id
+    fi
     read -r -s -p 'Universal Auth Client Secret: ' vault_client_secret
     printf '\n'
     [[ -n $vault_id && -n $vault_client_secret ]] || die 'Universal Auth requer Client ID e Client Secret.'
-    if [[ $mode == 2 ]]; then
-        read -r -p 'Usar a chave já cadastrada neste segredo? [s/N] ' answer
-        if [[ $answer == [sS] ]]; then reuse_vault=1; fi
+    if [[ $vault_auto == 1 ]]; then
+        read -r -p 'Criar uma identidade exclusiva do painel, com acesso só a esta pasta? [S/n] ' answer
+        [[ $answer == [nN] ]] || vault_dedicated=1
+        if [[ $vault_dedicated == 1 && -n $vault_project ]]; then
+            read -r -p 'ID da organização no Infisical: ' vault_org
+            [[ $vault_org =~ ^[A-Za-z0-9-]+$ ]] || die 'Informe o ID da organização.'
+        fi
     fi
 }
 
@@ -132,10 +238,17 @@ prompt_key() {
 
 prepare_vault() {
     local profile="$work/infisical.json"
-    printf '%s\n%s\n' "$vault_id" "$vault_client_secret" |
-        /usr/bin/python3 "$work/panel/deploy/infisical.py" profile \
-            "$vault_url" "$vault_project" "$vault_env" "$vault_path" "$vault_name" > "$profile"
-    unset vault_client_secret
+    if [[ $vault_auto == 1 ]]; then
+        # Credentials go through stdin, never through process arguments.
+        printf '%s\n' "$vault_url" "$vault_project" "$vault_project_name" "$vault_env" "$vault_path" "$vault_name" \
+            "$vault_dedicated" "$vault_org" "$vault_id" "$vault_client_secret" |
+            /usr/bin/python3 "$work/panel/deploy/infisical.py" provision > "$profile"
+    else
+        printf '%s\n%s\n' "$vault_id" "$vault_client_secret" |
+            /usr/bin/python3 "$work/panel/deploy/infisical.py" profile \
+                "$vault_url" "$vault_project" "$vault_env" "$vault_path" "$vault_name" > "$profile"
+    fi
+    unset vault_client_secret vault_id
     if [[ $reuse_vault == 1 ]]; then
         api_key=$(/usr/bin/python3 "$work/panel/deploy/infisical.py" read "$profile")
     else
@@ -223,7 +336,7 @@ install_headscale() {
     printf '%s  %s\n' "$hash" "$work/headscale" | sha256sum --status -c ||
         die 'O binário do Headscale não corresponde ao SHA-256 publicado.'
 
-    useradd --system --user-group --no-create-home --shell /sbin/nologin headscale
+    useradd --system --user-group --no-create-home --shell "$nologin" headscale
     install -m 0755 "$work/headscale" "$headscale"
     install -d -m 0750 -o root -g headscale /etc/headscale
 
@@ -314,7 +427,7 @@ UNIT
 
 install_panel() {
     step 'Instalar o painel e registrar seu serviço systemd'
-    useradd --system --user-group --no-create-home --shell /sbin/nologin headscale-gui
+    useradd --system --user-group --no-create-home --shell "$nologin" headscale-gui
     install -d -m 0755 "$panel"
     cp -R -- "$work/panel/." "$panel/"
     chmod -R a+rX "$panel"
@@ -382,24 +495,30 @@ case "${1:---console}" in
 esac
 
 check_platform
+nologin=$(command -v nologin || printf /usr/sbin/nologin)
 exec 9>/run/headscale-gui-install.lock
 flock -n 9 || die 'Já existe outro instalador em execução.'
 extract_bundle
-step 'SmartDev Business · Instalação no AlmaLinux 10'
+step 'SmartDev Business · Instalação do painel Headscale'
 check_unused "$panel" /etc/headscale-gui /var/lib/headscale-gui /etc/systemd/system/headscale-gui.service /etc/systemd/system/headscale-gui.service.d
 if unit_exists "$unit" || getent passwd headscale-gui >/dev/null; then
     die 'Já existe uma instalação do painel. Veja systemctl status headscale-gui.'
 fi
 use_vault=0
+vault_auto=0
+vault_dedicated=0
+vault_project_name=
+vault_org=
 reuse_vault=0
 generate_local=0
 prompt_settings
 
-step 'Instalar o runtime ASP.NET Core 10 do AppStream'
-dnf -y install aspnetcore-runtime-10.0
-if ! command -v curl >/dev/null; then dnf -y install curl; fi
+step 'Instalar as dependências'
+pkg_refresh
+ensure_tool curl
+ensure_dotnet
 if [[ $use_vault == 1 ]]; then
-    if [[ ! -x /usr/bin/python3 ]]; then dnf -y install python3; fi
+    [[ -x /usr/bin/python3 ]] || pkg_install "$(pkg_name python3)"
     step 'Validar acesso ao Infisical'
     prepare_vault
 fi
