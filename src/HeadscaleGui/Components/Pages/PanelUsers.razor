@@ -1,0 +1,194 @@
+@page "/settings/rbac"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = HeadscaleGui.Auth.PanelPolicies.CanAdminister)]
+@inherits ConsolePage
+@using HeadscaleGui.Auth
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@inject IServiceScopeFactory Scopes
+
+<PageTitle>Acesso ao painel · Headscale</PageTitle>
+<div class="page-heading">
+    <div><h1>Acesso ao painel</h1><p>Quem pode entrar neste painel e o que cada perfil faz. Administrador gerencia tudo; Operador altera a rede; Leitor só consulta.</p></div>
+    <button class="button" disabled="@Busy" @onclick="() => creating = true">＋ Novo usuário</button>
+</div>
+<Feedback Error="@Error" Notice="@Notice" Busy="@Busy" />
+@if (passwordFor is not null)
+{
+    <form class="panel section" @onsubmit="SetPassword" @onsubmit:preventDefault>
+        <h2>Nova senha de @passwordFor.Name</h2>
+        <label class="field">Nova senha (mínimo @IdentitySetup.MinimumPasswordLength caracteres) <input type="password" required @bind="resetPassword" autocomplete="new-password" /></label>
+        <p class="note">As sessões abertas dessa pessoa serão encerradas. Combine a senha por um canal seguro.</p>
+        <button class="button primary" disabled="@Busy">Salvar</button>
+        <button type="button" class="button" @onclick="() => passwordFor = null">Cancelar</button>
+    </form>
+}
+@if (creating)
+{
+    <form class="panel section" @onsubmit="Create" @onsubmit:preventDefault>
+        <h2>Novo usuário local</h2>
+        <div class="form-grid">
+            <label class="field">Usuário <input required maxlength="64" @bind="newName" autocomplete="off" /></label>
+            <label class="field">Nome de exibição <input maxlength="200" @bind="newDisplay" /></label>
+            <label class="field">Perfil
+                <select @bind="newRole">@foreach (var role in PanelRoles.All) { <option value="@role">@RoleName(role)</option> }</select>
+            </label>
+            <label class="field">Senha inicial (mínimo @IdentitySetup.MinimumPasswordLength caracteres) <input type="password" required @bind="newPassword" autocomplete="new-password" /></label>
+        </div>
+        <p class="note">No primeiro acesso a pessoa cadastra o aplicativo autenticador. Combine a senha inicial por um canal seguro.</p>
+        <button class="button primary" disabled="@Busy">Criar</button>
+        <button type="button" class="button" @onclick="() => creating = false">Cancelar</button>
+    </form>
+}
+<div class="panel">
+    <div class="table-wrap"><table>
+        <thead><tr><th>Usuário</th><th>Origem</th><th>Perfil</th><th>2º fator</th><th>Situação</th><th>Ações</th></tr></thead>
+        <tbody>
+        @foreach (var user in rows)
+        {
+            var self = user.Name.Equals(currentName, StringComparison.OrdinalIgnoreCase);
+            <tr>
+                <td><strong>@user.Name</strong><small>@user.Display</small></td>
+                <td>@user.Source</td>
+                <td>
+                    <select disabled="@(Busy || self)" value="@user.Role" @onchange="e => ChangeRole(user, e.Value?.ToString())">
+                        @foreach (var role in PanelRoles.All) { <option value="@role">@RoleName(role)</option> }
+                    </select>
+                </td>
+                <td>@(user.Source == PanelUserSource.Entra ? "Entra ID" : user.TwoFactor ? "Ativo" : "Pendente")</td>
+                <td>@(user.Disabled ? "Desativado" : user.Locked ? "Bloqueado" : "Ativo")</td>
+                <td>
+                    @if (!self)
+                    {
+                        <button class="button" disabled="@Busy" @onclick="() => Toggle(user)">@(user.Disabled ? "Ativar" : "Desativar")</button>
+                        @if (user.Source == PanelUserSource.Local)
+                        {
+                            <button class="button" disabled="@Busy" @onclick="() => OpenPassword(user)">Nova senha</button>
+                            <button class="button" disabled="@Busy" @onclick="() => Reset2Fa(user)">Redefinir 2º fator</button>
+                        }
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+</div>
+
+@code {
+    private sealed record Row(Guid Id, string Name, string Display, string Source, string Role, bool TwoFactor, bool Disabled, bool Locked);
+
+    [CascadingParameter] private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState> AuthState { get; set; } = default!;
+    private List<Row> rows = [];
+    private bool creating;
+    private Row? passwordFor;
+    private string resetPassword = "";
+    private string newName = "", newDisplay = "", newRole = PanelRoles.Operator, newPassword = "", currentName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentName = (await AuthState).User.Identity?.Name ?? "";
+        await Load();
+    }
+
+    private static string RoleName(string role) => role switch
+    {
+        PanelRoles.Administrator => "Administrador",
+        PanelRoles.Operator => "Operador",
+        _ => "Leitor",
+    };
+
+    private async Task With(Func<UserManager<PanelUser>, Task> work)
+    {
+        await using var scope = Scopes.CreateAsyncScope();
+        await work(scope.ServiceProvider.GetRequiredService<UserManager<PanelUser>>());
+    }
+
+    private async Task Load() => await With(async users =>
+    {
+        var list = await users.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync();
+        var result = new List<Row>();
+        foreach (var user in list)
+        {
+            var role = (await users.GetRolesAsync(user)).FirstOrDefault() ?? PanelRoles.Viewer;
+            result.Add(new Row(user.Id, user.UserName ?? "", user.DisplayName, user.Source, role, user.TwoFactorEnabled, user.Disabled,
+                user.LockoutEnd is { } end && end > DateTimeOffset.UtcNow));
+        }
+        rows = result;
+    });
+
+    private async Task<int> AdministratorsLeft(UserManager<PanelUser> users, Guid except) =>
+        (await users.GetUsersInRoleAsync(PanelRoles.Administrator)).Count(u => u.Id != except && !u.Disabled);
+
+    private Task Create() => Run(async () =>
+    {
+        var exit = 0;
+        await With(async users =>
+        {
+            var user = new PanelUser { UserName = newName.Trim(), DisplayName = string.IsNullOrWhiteSpace(newDisplay) ? newName.Trim() : newDisplay.Trim() };
+            var result = await users.CreateAsync(user, newPassword);
+            if (!result.Succeeded) throw new HeadscaleException(string.Join(" ", result.Errors.Select(e => e.Description)));
+            await users.AddToRoleAsync(user, PanelRoles.All.Contains(newRole) ? newRole : PanelRoles.Viewer);
+            exit = 1;
+        });
+        if (exit == 1) { creating = false; newPassword = ""; await Load(); }
+    }, $"Usuário {newName.Trim()} criado como {RoleName(newRole)}.");
+
+    private Task ChangeRole(Row row, string? role) => Run(async () =>
+    {
+        if (role is null || !PanelRoles.All.Contains(role)) return;
+        await With(async users =>
+        {
+            var user = await users.FindByIdAsync(row.Id.ToString()) ?? throw new HeadscaleException("Usuário não encontrado.");
+            if (row.Role == PanelRoles.Administrator && role != PanelRoles.Administrator && await AdministratorsLeft(users, user.Id) == 0)
+                throw new HeadscaleException("Precisa existir pelo menos um Administrador ativo.");
+            await users.RemoveFromRolesAsync(user, await users.GetRolesAsync(user));
+            await users.AddToRoleAsync(user, role);
+            await users.UpdateSecurityStampAsync(user);
+        });
+        await Load();
+    }, $"Perfil de {row.Name} alterado para {RoleName(role ?? "")}.");
+
+    private Task Toggle(Row row) => Run(async () =>
+    {
+        await With(async users =>
+        {
+            var user = await users.FindByIdAsync(row.Id.ToString()) ?? throw new HeadscaleException("Usuário não encontrado.");
+            if (!user.Disabled && row.Role == PanelRoles.Administrator && await AdministratorsLeft(users, user.Id) == 0)
+                throw new HeadscaleException("Precisa existir pelo menos um Administrador ativo.");
+            user.Disabled = !user.Disabled;
+            await users.UpdateAsync(user);
+            await users.UpdateSecurityStampAsync(user);
+        });
+        await Load();
+    }, row.Disabled ? $"Usuário {row.Name} ativado." : $"Usuário {row.Name} desativado.",
+       row.Disabled ? null : $"Desativar {row.Name}? As sessões abertas dessa pessoa serão encerradas.");
+
+    private void OpenPassword(Row row) { passwordFor = row; resetPassword = ""; }
+
+    private Task SetPassword() => Run(async () =>
+    {
+        var target = passwordFor!;
+        await With(async users =>
+        {
+            var user = await users.FindByIdAsync(target.Id.ToString()) ?? throw new HeadscaleException("Usuário não encontrado.");
+            if (await users.HasPasswordAsync(user)) await users.RemovePasswordAsync(user);
+            var result = await users.AddPasswordAsync(user, resetPassword);
+            if (!result.Succeeded) throw new HeadscaleException(string.Join(" ", result.Errors.Select(e => e.Description)));
+            await users.ResetAccessFailedCountAsync(user);
+            await users.SetLockoutEndDateAsync(user, null);
+            await users.UpdateSecurityStampAsync(user);
+        });
+        passwordFor = null;
+        resetPassword = "";
+    }, $"Nova senha definida para {passwordFor?.Name}.");
+
+    private Task Reset2Fa(Row row) => Run(async () =>
+    {
+        await With(async users =>
+        {
+            var user = await users.FindByIdAsync(row.Id.ToString()) ?? throw new HeadscaleException("Usuário não encontrado.");
+            await AdminCommands.ResetSecondFactor(users, user);
+        });
+        await Load();
+    }, $"Segundo fator de {row.Name} redefinido. Ele cadastra outro no próximo login.",
+       $"Redefinir o segundo fator de {row.Name}? A pessoa precisará cadastrar o aplicativo de novo.");
+}

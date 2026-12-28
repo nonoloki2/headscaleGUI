@@ -9,6 +9,7 @@ public abstract class ConsolePage : ComponentBase
     [Inject] protected HeadscaleClient Api { get; set; } = default!;
     [Inject] protected AuditJournal Audit { get; set; } = default!;
     [Inject] protected IJSRuntime Js { get; set; } = default!;
+    [Inject] protected HeadscaleGui.Auth.WriteGuard Guard { get; set; } = default!;
     protected bool Busy { get; private set; }
     protected string? Error { get; private set; }
     protected string? Notice { get; private set; }
@@ -31,7 +32,7 @@ public abstract class ConsolePage : ComponentBase
             if (action is not null)
             {
                 Notice = action;
-                try { await Audit.Record(action); }
+                try { await Audit.Record(action, await Guard.ActorAsync()); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                     Notice += " O registro de auditoria não pôde ser gravado.";

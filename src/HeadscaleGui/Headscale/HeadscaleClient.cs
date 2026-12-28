@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace HeadscaleGui.Headscale;
 
-public sealed class HeadscaleClient(HttpClient http, IConfiguration settings, PanelCredential credential)
+public sealed class HeadscaleClient(HttpClient http, IConfiguration settings, PanelCredential credential, HeadscaleGui.Auth.WriteGuard guard)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public bool Demo { get; } = settings.GetValue("Headscale:Demo", false);
@@ -94,6 +94,8 @@ public sealed class HeadscaleClient(HttpClient http, IConfiguration settings, Pa
     {
         if (Demo)
             throw new HeadscaleException("A demonstração é somente leitura.");
+        if (method != HttpMethod.Get)
+            await guard.EnsureCanWriteAsync();
         var apiKey = apiKeyOverride ?? credential.Value;
         if (string.IsNullOrEmpty(apiKey))
             throw new HeadscaleException("Configure a chave administrativa no backend para conectar ao Headscale.");

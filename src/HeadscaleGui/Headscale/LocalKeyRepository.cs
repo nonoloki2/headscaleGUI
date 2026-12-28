@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.DataProtection.Repositories;
 namespace HeadscaleGui.Headscale;
 
 // A panel restart ends all local sessions, so the antiforgery keys can stay in memory.
-internal sealed class LocalKeyRepository : IXmlRepository
+public sealed class LocalKeyRepository : IXmlRepository
 {
     private readonly ConcurrentQueue<XElement> keys = new();
 

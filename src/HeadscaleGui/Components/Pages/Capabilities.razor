@@ -1,6 +1,5 @@
 @page "/dns"
 @page "/apps"
-@page "/settings/rbac"
 @inject NavigationManager Navigation
 <PageTitle>@Title · Headscale</PageTitle>
 <div class="page-heading"><div><h1>@Title</h1></div></div>
@@ -17,10 +16,6 @@
             <p>Módulo previsto no blueprint. A versão 0.29.9 oferece rotas de sub-rede e encaminhamento DNS por domínio.</p>
             <a class="button" href="/services">Abrir rotas e saída</a>
             break;
-        default:
-            <h2>Sessão local</h2>
-            <p>O painel escuta em loopback. Autenticação de administradores e papéis de operador e auditor estão previstos para uma próxima etapa.</p>
-            break;
     }
 </section>
 
@@ -29,6 +24,6 @@
     {
         "dns" => "DNS",
         "apps" => "Aplicativos",
-        _ => "Acesso ao painel"
+        _ => "Configuração"
     };
 }

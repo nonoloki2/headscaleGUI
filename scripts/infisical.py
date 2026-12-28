@@ -269,6 +269,25 @@ def provision(lines):
 
 
 
+EMERGENCY_FIELDS = ["url", "projectName", "environment", "clientId", "clientSecret", "user"]
+
+
+def store_emergency(lines):
+    """Puts the emergency administrator's recovery codes in a NEW project the panel identity never receives."""
+    values = dict(zip(EMERGENCY_FIELDS, lines[:len(EMERGENCY_FIELDS)], strict=True))
+    codes = [line.strip() for line in lines[len(EMERGENCY_FIELDS):] if line.strip()]
+    if not codes or not re.fullmatch(r"[A-Za-z0-9._13624 13624-]{3,64}", values["user"]):
+        raise VaultError("Códigos ou usuário de emergência inválidos.")
+    values.update(projectId="", organizationId="", secretPath="/recuperacao", secretName=values["user"], dedicated=False)
+    worker = Provisioner(values)
+    worker.ensure_project()
+    worker.ensure_folders()
+    worker.call("guardar os códigos de recuperação", "POST", f"/api/v4/secrets/{quote(values['user'], safe='')}", {
+        "projectId": worker.project_id, "environment": values["environment"], "secretPath": "/recuperacao",
+        "type": "shared", "secretValue": "\n".join(codes)})
+    return {"projectId": worker.project_id, "secretPath": "/recuperacao", "secretName": values["user"]}
+
+
 def main():
     command = sys.argv[1]
     if command == "profile":
@@ -276,6 +295,10 @@ def main():
         profile = dict(zip(fields, sys.argv[2:], strict=True))
         profile["clientId"], profile["clientSecret"] = sys.stdin.read().splitlines()
         json.dump(profile, sys.stdout)
+        return
+
+    if command == "emergency":
+        json.dump(store_emergency(sys.stdin.read().split("\n")), sys.stdout)
         return
 
     if command == "provision":

@@ -1,5 +1,7 @@
 # Headscale GUI
 
+> **Primeira vez?** Siga o [Manual de configuração passo a passo](docs/MANUAL-CONFIGURACAO.md): instalação, login, primeiro usuário, primeiro dispositivo e regras de acesso, escrito para quem não é técnico.
+
 Painel de administração self-hosted para Headscale, com a identidade SmartDev Business. O painel usa .NET 10 e Blazor Server. O backend envia as solicitações para a API do Headscale e guarda a credencial administrativa.
 
 ## Abrir a demonstração
@@ -50,6 +52,20 @@ Com o cofre, o serviço busca a chave do Headscale ao iniciar. O servidor guarda
 
 Abra **Configurações → Segurança** e selecione **Renovar chave administrativa** enquanto a chave atual ainda estiver válida. O painel testa a substituta, grava no arquivo protegido ou no Infisical e só depois revoga a anterior. A troca usa 90 dias de validade e dispensa reiniciar o painel. Use uma chave exclusiva do painel, pois a renovação também afeta qualquer outro serviço que compartilhe a credencial anterior. Se a chave já expirou, gere outra pelo CLI, atualize o cofre ou o arquivo protegido e reinicie o painel. Instalações configuradas apenas com `HEADSCALE__API_KEY` podem consultar o vencimento. A renovação requer `HEADSCALE__API_KEY_FILE` apontando para um arquivo gravável pelo serviço ou a configuração de Infisical do bundle atualizado. O material TLS do Let's Encrypt e as chaves internas da rede ficam com o serviço Headscale em `/var/lib/headscale`. Inclua esse diretório no backup do servidor. A auditoria do painel fica em `/var/lib/headscale-gui/audit.jsonl`.
 
+### Acesso ao painel (login, segundo fator e perfis)
+
+O painel pede login. Os usuários ficam em um PostgreSQL instalado pelo próprio assistente, acessado só pelo socket Unix local com autenticação `peer`: não há porta de rede nem senha de banco. O serviço usa o papel `headscale-gui` (só leitura e escrita de dados); as tabelas são criadas por `migrate`, executado como o usuário `postgres`.
+
+- **Perfis:** Administrador (tudo, inclusive usuários), Operador (altera a rede) e Leitor (só consulta). A regra vale no servidor: um Leitor não consegue alterar nada nem chamando a página diretamente.
+- **Primeiro administrador:** o assistente pergunta usuário e senha (mínimo 14 caracteres). No primeiro login a pessoa cadastra o aplicativo autenticador (TOTP) lendo um QR; antes disso nenhuma sessão é criada.
+- **Segundo fator:** o segredo TOTP e os 10 códigos de recuperação (uso único) ficam **cifrados** (AES-256-GCM) no banco; a chave fica em `/etc/headscale-gui/protection.key`, legível só por root e pelo serviço. Não são hashes: o painel precisa do segredo para validar o código.
+- **Conta de emergência:** com o Infisical e a identidade exclusiva, os códigos de recuperação do primeiro administrador vão para um projeto separado (`<projeto>-emergencia`) que a identidade do painel não consegue ler. Sem isso, o assistente mostra os códigos uma única vez na tela.
+- **Bloqueio:** 5 senhas erradas bloqueiam a conta por 15 minutos. Sessões duram 8 horas e são encerradas ao desativar o usuário ou trocar o perfil.
+- **Recuperação no servidor (root):** `headscale-gui-admin list-users | reset-2fa --user NOME | set-password --user NOME | enable-user --user NOME`. A nova senha é lida da entrada padrão, nunca de argumentos.
+- **Portas:** o assistente não altera o firewall. Libere apenas as de entrada: 443/tcp (se publicar o painel atrás de um proxy HTTPS) e 3478/udp (somente se este servidor for o DERP embutido do Headscale). O painel escuta em 127.0.0.1 e o PostgreSQL só no socket.
+- Testes automáticos: `dotnet test tests/HeadscaleGui.Tests`.
+- **Ainda não existe:** login com Entra ID, trilha de auditoria no banco com encadeamento, alertas e histórico de ACL com reversão.
+
 ### Abrir o painel
 
 Na sua estação, conecte-se pelo SSH com o encaminhamento local habilitado:
@@ -58,7 +74,7 @@ Na sua estação, conecte-se pelo SSH com o encaminhamento local habilitado:
 ssh -N -L 127.0.0.1:5164:127.0.0.1:5164 USUARIO@SERVIDOR
 ```
 
-Abra [127.0.0.1:5164](http://127.0.0.1:5164) e selecione **Configurações → Geral → Testar conexão**. Ajuste a porta no comando e no navegador se tiver escolhido outra. Qualquer usuário com acesso ao loopback do servidor pode administrar pelo painel enquanto ele estiver sem autenticação própria. Restrinja o acesso ao servidor e ao túnel a administradores.
+Abra [127.0.0.1:5164](http://127.0.0.1:5164) e selecione **Configurações → Geral → Testar conexão**. Ajuste a porta no comando e no navegador se tiver escolhido outra. Entre com o administrador criado na instalação.
 
 Para diagnosticar, execute `sudo systemctl status headscale headscale-gui` e `sudo journalctl -u headscale -u headscale-gui -n 80`. O assistente evita sobrescrever instalações. Se houver uma falha parcial, confira os serviços e diretórios já criados antes de retomar. Se o Headscale estiver saudável e somente a instalação do painel estiver pendente, use a opção de conexão ao Headscale existente.
 
@@ -103,4 +119,4 @@ O sininho da barra superior reúne alertas acionáveis. Ele mostra chave adminis
 | Auditoria | Mutações feitas pelo painel, guardadas em `src/HeadscaleGui/data/audit.jsonl` em execução pelo projeto. A tela mostra os últimos 200 eventos e permite exportar a consulta. |
 | Pendências | Administração de DNS, conectores de aplicativos, identidade e papéis do painel, logs do daemon e métricas históricas. |
 
-O acesso ao painel exige uma sessão na máquina local. O painel escuta apenas em loopback até a implementação da autenticação administrativa. O blueprint descreve o restante da arquitetura e do mapa de telas. [Blueprint](smartdev_business_headscale_admin_center_blueprint.md)
+O painel exige login com segundo fator e escuta apenas em loopback; acesse por túnel SSH ou proxy HTTPS. O blueprint descreve o restante da arquitetura e do mapa de telas. [Blueprint](smartdev_business_headscale_admin_center_blueprint.md)

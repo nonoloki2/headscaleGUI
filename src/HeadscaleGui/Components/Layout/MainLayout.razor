@@ -31,7 +31,7 @@
                 <NavLink href="/settings/security"><b aria-hidden="true">◇</b>Segurança</NavLink>
                 <NavLink href="/settings/keys"><b aria-hidden="true">⚿</b>Chaves</NavLink>
                 <NavLink href="/settings/general"><b aria-hidden="true">⚙</b>Geral</NavLink>
-                <NavLink href="/settings/rbac"><b aria-hidden="true">◈</b>Acesso ao painel</NavLink>
+                <AuthorizeView Policy="CanAdminister"><NavLink href="/settings/rbac"><b aria-hidden="true">◈</b>Acesso ao painel</NavLink></AuthorizeView>
             </div>
         </nav>
         <div class="sidebar-foot">
@@ -51,6 +51,12 @@
             </form>
             <div class="top-actions">
                 <Notifications />
+                <AuthorizeView>
+                    <Authorized>
+                        <span class="user-chip" title="@string.Join(", ", context.User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))">@context.User.Identity?.Name</span>
+                        <form method="post" action="/auth/logout" class="logout-form"><AntiforgeryToken /><button type="submit" class="icon-button" title="Sair" aria-label="Sair">⏻</button></form>
+                    </Authorized>
+                </AuthorizeView>
                 <button type="button" aria-label="Alternar tema" title="Alternar tema" class="icon-button" @onclick="ToggleTheme">◐</button>
                 <a class="button primary" href="/machines/add">＋ <span>Adicionar dispositivo</span></a>
             </div>

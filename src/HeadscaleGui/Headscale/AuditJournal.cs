@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace HeadscaleGui.Headscale;
 
-public sealed record AuditEvent(DateTimeOffset At, string Action);
+public sealed record AuditEvent(DateTimeOffset At, string Action, string? Actor = null, string? Ip = null);
 
 public sealed class AuditJournal(IWebHostEnvironment environment, IConfiguration settings)
 {
@@ -10,13 +10,13 @@ public sealed class AuditJournal(IWebHostEnvironment environment, IConfiguration
         settings["Panel:DataDirectory"] ?? Path.Combine(environment.ContentRootPath, "data"), "audit.jsonl");
     private readonly SemaphoreSlim gate = new(1);
 
-    public async Task Record(string action)
+    public async Task Record(string action, string? actor = null, string? ip = null)
     {
         await gate.WaitAsync();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var line = JsonSerializer.Serialize(new AuditEvent(DateTimeOffset.UtcNow, action));
+            var line = JsonSerializer.Serialize(new AuditEvent(DateTimeOffset.UtcNow, action, actor, ip));
             await File.AppendAllTextAsync(path, line + Environment.NewLine);
         }
         finally

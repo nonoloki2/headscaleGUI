@@ -248,12 +248,120 @@ prepare_vault() {
             /usr/bin/python3 "$work/panel/deploy/infisical.py" profile \
                 "$vault_url" "$vault_project" "$vault_env" "$vault_path" "$vault_name" > "$profile"
     fi
-    unset vault_client_secret vault_id
     if [[ $reuse_vault == 1 ]]; then
         api_key=$(/usr/bin/python3 "$work/panel/deploy/infisical.py" read "$profile")
     else
         /usr/bin/python3 "$work/panel/deploy/infisical.py" check "$profile"
     fi
+}
+
+# PostgreSQL for the panel's own data (users, audit). The service reaches it through the local Unix socket with peer
+# authentication: the system user headscale-gui is the database role, so there is no database password anywhere.
+install_database() {
+    local fresh=0 attempt
+    step 'Instalar e preparar o PostgreSQL do painel'
+    if ! unit_exists postgresql.service; then
+        case $pm in
+            apt|pacman) pkg_install postgresql ;;
+            *) pkg_install postgresql-server ;;
+        esac
+        fresh=1
+    fi
+    if [[ $fresh == 1 ]]; then
+        case $pm in
+            dnf|yum) [[ -s /var/lib/pgsql/data/PG_VERSION ]] || postgresql-setup --initdb ;;
+            pacman) [[ -s /var/lib/postgres/data/PG_VERSION ]] ||
+                runuser -u postgres -- initdb --auth-local=peer --auth-host=reject -D /var/lib/postgres/data ;;
+        esac
+    fi
+    systemctl enable --now postgresql
+    for attempt in {1..30}; do
+        runuser -u postgres -- psql -qtAc 'select 1' >/dev/null 2>&1 && break
+        sleep 1
+    done
+    runuser -u postgres -- psql -qtAc 'select 1' >/dev/null 2>&1 || die 'O PostgreSQL não respondeu pelo socket local.'
+    if [[ $fresh == 1 ]]; then
+        # A brand new server needs no network port at all.
+        runuser -u postgres -- psql -qc "ALTER SYSTEM SET listen_addresses = ''"
+        systemctl restart postgresql
+        for attempt in {1..30}; do
+            runuser -u postgres -- psql -qtAc 'select 1' >/dev/null 2>&1 && break
+            sleep 1
+        done
+    fi
+    # Peer authentication only works if local connections are not simply trusted.
+    if [[ $(runuser -u postgres -- psql -qtAc "select count(*) from pg_hba_file_rules where type = 'local' and auth_method = 'trust'") != 0 ]]; then
+        die 'O PostgreSQL deste servidor aceita conexões locais sem autenticação (trust). Troque por peer em pg_hba.conf e rode de novo.'
+    fi
+    runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'headscale-gui') THEN CREATE ROLE "headscale-gui" LOGIN; END IF;
+END $$;
+SELECT 'CREATE DATABASE headscale_gui OWNER postgres' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'headscale_gui') \gexec
+REVOKE ALL ON DATABASE headscale_gui FROM PUBLIC;
+GRANT CONNECT ON DATABASE headscale_gui TO "headscale-gui";
+SQL
+}
+
+# Runs as the postgres system user (schema owner) and as the service user (everything else); neither can be reached by other users.
+panel_command() {
+    local user=$1
+    shift
+    (cd /opt/headscale-gui && runuser -u "$user" -- env PANEL__PROTECTIONKEYFILE=/etc/headscale-gui/protection.key \
+        /usr/bin/dotnet /opt/headscale-gui/HeadscaleGui.dll "$@")
+}
+
+store_emergency_codes() {
+    local codes project="${vault_project_name:-headscale}-emergencia"
+    codes=$(panel_command headscale-gui emergency-codes --user "$admin_user") || die 'Não foi possível gerar os códigos de recuperação.'
+    if [[ $vault_auto == 1 && $vault_dedicated == 1 ]]; then
+        # A separate project: the panel's own identity is never given access to it.
+        {
+            printf '%s\n' "$vault_url" "$project" "$vault_env" "$vault_id" "$vault_client_secret" "$admin_user"
+            printf '%s\n' "$codes"
+        } | /usr/bin/python3 "$work/panel/deploy/infisical.py" emergency > /dev/null ||
+            die 'Não foi possível guardar os códigos de recuperação no Infisical.'
+        printf 'Códigos de recuperação de "%s" guardados no projeto "%s" do Infisical (a identidade do painel não tem acesso).\n' "$admin_user" "$project"
+    else
+        printf '\nCódigos de recuperação de "%s" (um por vez, se perder o aplicativo; não serão mostrados de novo):\n%s\n\n' "$admin_user" "$codes"
+    fi
+    unset vault_client_secret vault_id
+}
+
+prepare_panel_database() {
+    step 'Criar as tabelas e o primeiro administrador do painel'
+    install -d -m 0750 -o root -g headscale-gui /etc/headscale-gui
+    head -c 32 /dev/urandom | base64 > "$work/protection.key"
+    install -m 0640 -o root -g headscale-gui "$work/protection.key" /etc/headscale-gui/protection.key
+    printf 'PANEL__PROTECTIONKEYFILE=/etc/headscale-gui/protection.key\n' >> /etc/headscale-gui/panel.env
+    panel_command postgres migrate
+    printf '%s\n' "$admin_password" | panel_command headscale-gui create-admin --user "$admin_user"
+    unset admin_password
+    store_emergency_codes
+    cat > /usr/local/sbin/headscale-gui-admin <<'ADMIN'
+#!/bin/sh
+# Recovery from the server: headscale-gui-admin reset-2fa|set-password|enable-user|list-users|migrate [--user NAME]
+set -eu
+[ "$(id -u)" = 0 ] || { echo 'Execute como root (sudo).' >&2; exit 1; }
+user=headscale-gui
+[ "${1:-}" = migrate ] && user=postgres
+cd /opt/headscale-gui
+exec runuser -u "$user" -- env PANEL__PROTECTIONKEYFILE=/etc/headscale-gui/protection.key /usr/bin/dotnet /opt/headscale-gui/HeadscaleGui.dll "$@"
+ADMIN
+    chmod 0755 /usr/local/sbin/headscale-gui-admin
+}
+
+prompt_admin() {
+    local again
+    read -r -p 'Usuário do primeiro administrador do painel [admin]: ' admin_user
+    admin_user=${admin_user:-admin}
+    [[ $admin_user =~ ^[A-Za-z0-9._@+-]{3,64}$ ]] || die 'Use de 3 a 64 caracteres: letras, números e . _ @ + -'
+    read -r -s -p 'Senha do administrador (mínimo 14 caracteres): ' admin_password
+    printf '\n'
+    read -r -s -p 'Repita a senha: ' again
+    printf '\n'
+    [[ $admin_password == "$again" ]] || die 'As senhas não conferem.'
+    (( ${#admin_password} >= 14 )) || die 'A senha precisa de pelo menos 14 caracteres.'
 }
 
 headscale_cli() {
@@ -318,6 +426,7 @@ prompt_settings() {
     esac
     prompt_vault
     prompt_key
+    prompt_admin
     read -r -p 'Porta local do painel [5164]: ' panel_port
     panel_port=${panel_port:-5164}
     [[ $panel_port =~ ^[1-9][0-9]{3,4}$ ]] && ((panel_port >= 1024 && panel_port <= 65535)) ||
@@ -457,8 +566,8 @@ UNIT
     cat > "/etc/systemd/system/$unit" <<'UNIT'
 [Unit]
 Description=SmartDev Business Headscale GUI
-Wants=network-online.target
-After=network-online.target headscale.service
+Wants=network-online.target postgresql.service
+After=network-online.target headscale.service postgresql.service
 
 [Service]
 User=headscale-gui
@@ -480,6 +589,7 @@ RestartSec=5s
 WantedBy=multi-user.target
 UNIT
     chmod 0644 "/etc/systemd/system/$unit"
+    prepare_panel_database
     systemctl daemon-reload
     systemctl start "$unit"
     wait_http "http://127.0.0.1:$panel_port/" || die "Painel indisponível. Veja journalctl -u $unit."
@@ -517,6 +627,7 @@ step 'Instalar as dependências'
 pkg_refresh
 ensure_tool curl
 ensure_dotnet
+install_database
 if [[ $use_vault == 1 ]]; then
     [[ -x /usr/bin/python3 ]] || pkg_install "$(pkg_name python3)"
     step 'Validar acesso ao Infisical'
@@ -533,5 +644,9 @@ install_panel
 step 'Instalação concluída'
 printf 'Na sua estação, abra um túnel SSH:\n  ssh -N -L 127.0.0.1:%s:127.0.0.1:%s USUARIO@SERVIDOR\n' "$panel_port" "$panel_port"
 printf 'Abra http://127.0.0.1:%s no navegador.\n' "$panel_port"
+printf '\nPortas de ENTRADA a liberar no firewall (o instalador não altera o firewall):\n'
+printf '  443/tcp   acesso ao painel, se você publicar atrás de um proxy HTTPS\n'
+printf '  3478/udp  somente se este servidor também for o DERP embutido do Headscale\n'
+printf 'O painel escuta só em 127.0.0.1:%s e o PostgreSQL só no socket local.\n' "$panel_port"
 exit 0
 __HEADSCALE_GUI_ARCHIVE_BELOW__

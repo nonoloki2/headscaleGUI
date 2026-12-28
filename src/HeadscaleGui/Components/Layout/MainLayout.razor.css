@@ -1,1 +1,4 @@
 
+
+.user-chip { font-size: .85rem; opacity: .85; padding: 0 .5rem; white-space: nowrap; }
+.logout-form { display: inline; margin: 0; }

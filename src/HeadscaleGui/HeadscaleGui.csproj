@@ -7,4 +7,10 @@
     <!-- The source-link provider in .NET SDK 10.0 rejects this repository's SHA-256 Git object IDs. -->
     <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.*" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.*" />
+    <PackageReference Include="QRCoder" Version="1.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.*" PrivateAssets="all" />
+  </ItemGroup>
 </Project>
